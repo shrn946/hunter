@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ClientStatus {
+  NEW
+  DEMO_CREATED
+  PROPOSAL_READY
+  SENT
+  RESPONDED
+  INTERESTED
+  CONVERTED
+  REJECTED
+}
+
+enum DeploymentStatus {
+  NOT_DEPLOYED
+  DEPLOYING
+  LIVE
+  FAILED
+}
+
+enum BuildStatus {
+  NONE
+  QUEUED
+  BUILDING
+  DONE
+  FAILED
+}
+
+enum ProposalStatus {
+  QUEUED
+  GENERATING
+  DRAFT
+  APPROVED
+  FAILED
+}
+
+enum EmailStatus {
+  SENDING
+  ACCEPTED
+  FAILED
+}
+
+model User {
+  id         String        @id @default(cuid())
+  email      String        @unique
+  password   String
+  name       String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  proposals  Proposal[]
+  emails     EmailHistory[]
+  activity   ActivityLog[]
+}
+
+model Client {
+  id            String         @id @default(cuid())
+  businessName  String
+  websiteUrl    String?        @db.VarChar(500)
+  email         String?
+  phone         String?
+  location      String?
+  socialLinks   Json?
+  description   String?        @db.Text
+  originalSite  Json?
+  demoUrl       String?        @db.VarChar(500)
+  status        ClientStatus   @default(NEW)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  demos         Demo[]
+  proposals     Proposal[]
+  emails        EmailHistory[]
+  activity      ActivityLog[]
+
+  @@index([status])
+  @@index([businessName])
+}
+
+model Demo {
+  id               String           @id @default(cuid())
+  clientId         String
+  client           Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title            String
+  originalUrl      String?          @db.VarChar(500)
+  demoUrl          String?          @db.VarChar(500)
+  repoUrl          String?          @db.VarChar(500)
+  notes            String?          @db.Text
+  deploymentStatus DeploymentStatus @default(NOT_DEPLOYED)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  slug             String?          @unique
+  buildStatus      BuildStatus      @default(NONE)
+  buildPrompt      String?          @db.Text
+  siteDetails      String?          @db.Text
+  buildError       String?          @db.Text
+  published        Boolean          @default(false)
+  page             DemoPage?
+  proposals        Proposal[]
+
+  @@index([clientId])
+}
+
+/// The generated page, kept apart so lists never load it.
+model DemoPage {
+  demoId    String   @id
+  demo      Demo     @relation(fields: [demoId], references: [id], onDelete: Cascade)
+  html      String   @db.LongText
+  updatedAt DateTime @updatedAt
+}
+
+model Proposal {
+  id         String         @id @default(cuid())
+  clientId   String
+  client     Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  demoId     String?
+  demo       Demo?          @relation(fields: [demoId], references: [id], onDelete: SetNull)
+  authorId   String?
+  author     User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  subject    String         @default("")
+  body       String         @default("") @db.Text
+  status     ProposalStatus @default(QUEUED)
+  model      String?
+  error      String?        @db.Text
+  instructions String?      @db.Text
+  approvedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  emails     EmailHistory[]
+
+  @@index([clientId])
+  @@index([status, createdAt])
+}
+
+model EmailHistory {
+  id         String      @id @default(cuid())
+  clientId   String
+  client     Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  proposalId String?
+  proposal   Proposal?   @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  sentById   String?
+  sentBy     User?       @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  recipient  String
+  subject    String
+  body       String      @db.Text
+  status     EmailStatus @default(SENDING)
+  messageId  String?
+  error      String?     @db.Text
+  createdAt  DateTime    @default(now())
+
+  @@index([clientId])
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  clientId  String?
+  client    Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  action    String
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  ip        String
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+}
+
+/// A spreadsheet row waiting for review. Removed once it becomes a client and demo.
+model ImportRow {
+  id           String   @id @default(cuid())
+  businessName String   @default("") @db.VarChar(190)
+  websiteUrl   String   @default("") @db.VarChar(500)
+  email        String   @default("") @db.VarChar(190)
+  phone        String   @default("") @db.VarChar(60)
+  location     String   @default("") @db.VarChar(190)
+  socialLinks  String   @default("") @db.Text
+  createdAt    DateTime @default(now())
+}
+
+/// Small app state: whether building is paused, and when the worker was last seen.
+model Setting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}

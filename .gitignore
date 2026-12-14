@@ -1,0 +1,16 @@
+node_modules
+/demos
+.next
+out
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+next-env.d.ts
+*.pem
+*.key
+/raw
+/studio
+/.impeccable
+/PLAN.md

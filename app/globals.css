@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+/* Colours and fonts taken from https://nyxens.com/ */
+@theme inline {
+  --color-ink: #0e1114;
+  --color-brand: #5b26b7;
+  --color-accent: #1dced9;
+  --color-muted: #536570;
+  --color-slate2: #7c8a99;
+  --color-mist: #f2f2f6;
+  --font-sans: var(--font-inter), sans-serif;
+  --font-display: var(--font-barlow), sans-serif;
+}
+
+body {
+  background: var(--color-mist);
+  color: var(--color-muted);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center bg-accent px-6 py-3 font-display text-base font-bold uppercase tracking-[0.1em] text-ink transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-accent disabled:hover:text-ink;
+  }
+  .field {
+    @apply w-full border border-slate2/40 bg-white px-4 py-3 text-ink disabled:bg-mist;
+  }
+}
