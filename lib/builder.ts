@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { PrismaClient } from "@prisma/client";
+import { autoKey, finishAuto, readProject } from "./auto";
 import { runClaude } from "./claude";
 import { readSite } from "./read-site";
 
@@ -23,17 +24,25 @@ export function extractHtml(reply: string) {
 /** Builds (or changes) the next queued demo. Returns its title, or null when nothing is waiting. */
 export async function buildNext(db: PrismaClient) {
   if ((await db.setting.findUnique({ where: { key: "paused" } }))?.value === "1") return null;
-  const job = await db.demo.findFirst({ where: { buildStatus: "QUEUED" }, orderBy: { updatedAt: "asc" }, include: { client: true, page: true } });
+  let job = await db.demo.findFirst({ where: { buildStatus: "QUEUED" }, orderBy: { updatedAt: "asc" }, include: { client: true, page: true } });
   if (!job) return null;
   const claimed = await db.demo.updateMany({ where: { id: job.id, buildStatus: "QUEUED" }, data: { buildStatus: "BUILDING", buildError: null } });
   if (!claimed.count) return null;
 
   // Pressing Stop changes the status; this notices and ends the Claude run.
   const stop = new AbortController();
-  const running = () => db.demo.findUnique({ where: { id: job.id }, select: { buildStatus: true } }).then((d) => d?.buildStatus === "BUILDING");
+  const jobId = job.id;
+  const running = () => db.demo.findUnique({ where: { id: jobId }, select: { buildStatus: true } }).then((d) => d?.buildStatus === "BUILDING");
   const watch = setInterval(() => running().then((yes) => yes || stop.abort()).catch(() => {}), 4000);
 
   try {
+    // Started from the Projects screen: read the website first, and write the proposal afterwards.
+    const auto = !!(await db.setting.findUnique({ where: { key: autoKey(job.id) } }));
+    if (auto && !job.page) {
+      await readProject(db, job.id, process.env.CLAUDE_MODEL || "claude-opus-5-5");
+      if (!(await running())) return job.title;
+      job = (await db.demo.findUnique({ where: { id: job.id }, include: { client: true, page: true } }))!;
+    }
     const dir = path.join(process.cwd(), "demos", job.slug ?? job.id);
     mkdirSync(dir, { recursive: true });
     let prompt: string;
@@ -69,6 +78,7 @@ export async function buildNext(db: PrismaClient) {
       db.client.updateMany({ where: { id: job.clientId, status: "NEW" }, data: { status: "DEMO_CREATED" } }),
       db.activityLog.create({ data: { clientId: job.clientId, action: job.page ? "demo changed by Claude" : "demo built", detail: { name: job.title } } }),
     ]);
+    if (auto) await finishAuto(db, job.id, job.clientId);
   } catch (e) {
     await db.demo.updateMany({ where: { id: job.id, buildStatus: "BUILDING" }, data: { buildStatus: "FAILED", buildError: (e as Error).message.slice(0, 1000) } });
   } finally {

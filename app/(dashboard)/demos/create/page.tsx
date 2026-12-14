@@ -5,6 +5,7 @@ import { AddProject } from "@/components/studio/add-project";
 import { Generation } from "@/components/studio/generate";
 import { Review, Upload } from "@/components/studio/import";
 import { Outreach, type Mail } from "@/components/studio/outreach";
+import { Projects, type Project } from "@/components/studio/projects";
 import { Refresh } from "@/components/studio/shared";
 import { panel, table } from "@/components/studio/styles";
 import { requireUser } from "@/lib/auth";
@@ -18,12 +19,12 @@ import { composeEmail, publicDemoUrl } from "@/lib/outreach";
 
 export const metadata: Metadata = { title: "Create demo" };
 
-const TABS = [["import", "Add Project"], ["websites", "Imported Websites"], ["demos", "Demo Generation"], ["proposals", "Proposal Generation"], ["emails", "Email Management"]] as const;
+const TABS = [["projects", "Projects"], ["import", "Add Project"], ["websites", "Imported Websites"], ["demos", "Demo Generation"], ["proposals", "Proposal Generation"], ["emails", "Email Management"]] as const;
 
 export default async function CreateDemoPage({ searchParams }: { searchParams: Promise<{ tab?: string; client?: string }> }) {
   await requireUser();
   const params = await searchParams;
-  const tab = TABS.find(([key]) => key === params.tab)?.[0] ?? "import";
+  const tab = TABS.find(([key]) => key === params.tab)?.[0] ?? (params.client ? "import" : "projects");
 
   const [rows, demos, history, sentCount, client, settings] = await Promise.all([
     db.importRow.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
@@ -72,6 +73,21 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
     };
   });
 
+  const projects: Project[] = demos.map((d) => {
+    const p = d.proposals[0];
+    const last = p?.emails[0];
+    const link = publicDemoUrl(d.slug!) ?? (liveBase() ? `${liveBase()}/d/${d.slug}` : null);
+    return {
+      id: d.id, business: d.client.businessName, url: d.originalUrl, email: d.client.email ?? "", status: d.buildStatus, error: d.buildError,
+      built: !!d.page, version: d.page?.updatedAt.getTime() ?? 0,
+      proposal: p ? { id: p.id, status: p.status, subject: p.subject, body: p.body, error: p.error } : null,
+      sent: last?.status === "ACCEPTED" ? last.createdAt.toISOString().slice(0, 10) : null,
+      sending: last?.status === "SENDING",
+      sendError: last?.status === "FAILED" ? last.error : null,
+      footer: composeEmail("", link),
+    };
+  }).reverse();
+
   const counts = [
     ["Projects", demos.length],
     ["Demos created", demos.filter((d) => d.page).length],
@@ -100,14 +116,15 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
             : "Your computer is not running Claude. New proposals wait until you start npm run dev there."}
         </p>
         <nav aria-label="Workflow steps" className="mb-6 flex gap-1 overflow-x-auto border-b border-slate2/30">
-          {TABS.map(([key, label], i) => (
+          {TABS.map(([key, label]) => (
             <Link key={key} href={`/demos/create?tab=${key}`} aria-current={tab === key ? "page" : undefined}
               className={`whitespace-nowrap border-b-4 px-4 py-2 font-display font-bold uppercase tracking-[0.08em] ${tab === key ? "border-brand text-ink" : "border-transparent hover:text-brand"}`}>
-              {i + 1}. {label}{key === "websites" && rows.length ? ` (${rows.length})` : ""}
+              {label}{key === "websites" && rows.length ? ` (${rows.length})` : ""}
             </Link>
           ))}
         </nav>
 
+        {tab === "projects" && <Projects projects={projects} studio={STUDIO} paused={paused} mailReady={mailReady()} />}
         {tab === "import" && (
           <div className="grid gap-8">
             <AddProject studio={STUDIO} templates={templates} start={client ? { clientId: client.id, businessName: client.businessName, websiteUrl: client.websiteUrl ?? "", email: client.email ?? "" } : undefined} />

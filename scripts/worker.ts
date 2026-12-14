@@ -1,12 +1,13 @@
 // Runs on your computer: picks up demo requests and has the Claude CLI build them.
 import { PrismaClient } from "@prisma/client";
 import { buildNext } from "../lib/builder";
+import { limited } from "../lib/db-url";
 import { writeNext } from "../lib/proposal-writer";
 
 const live = process.argv.includes("--live");
 const url = live ? process.env.LIVE_DATABASE_URL : process.env.DATABASE_URL;
 if (!url) throw new Error("No database address in .env.");
-const db = new PrismaClient({ datasources: { db: { url } } });
+const db = new PrismaClient({ datasources: { db: { url: limited(url) } } });
 
 async function main() {
   // Anything left half-built by a stopped worker goes back in the queue.
@@ -19,7 +20,7 @@ async function main() {
   };
   await beat();
   const heartbeat = setInterval(beat, 15_000);
-  console.log(`Waiting for demo requests (${live ? "live" : "development"} database). Press Ctrl+C to stop.`);
+  console.log(`Waiting for demo requests (${url === process.env.LIVE_DATABASE_URL ? "live" : "development"} database). Press Ctrl+C to stop.`);
   const once = process.argv.includes("--once");
   const fallback = process.env.CLAUDE_MODEL;
   for (;;) {
