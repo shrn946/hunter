@@ -4,21 +4,21 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
-import { autoKey, hostName } from "@/lib/auto";
+import { autoKey, hostName, readProject } from "@/lib/auto";
 import { db } from "@/lib/db";
 import { newSlug } from "@/lib/import";
 import { uploadDemo } from "@/lib/live";
 import { mailReady } from "@/lib/mailer";
 import { STUDIO } from "@/lib/mode";
 import { publicDemoUrl, setPublished } from "@/lib/outreach";
-import { saveClient } from "@/lib/records";
+import { deleteClient, saveClient } from "@/lib/records";
 import { saveProposalAction, sendAction, type Result } from "@/lib/studio-actions";
 import { toUrl, urlKey } from "@/lib/urls";
 import { ClientInput } from "@/lib/validation";
 
 const Id = z.string().min(1).max(40);
 const done = (message: string, ok = true): Result => {
-  revalidatePath("/demos/create");
+  revalidatePath("/leads/create");
   return { ok, message };
 };
 
@@ -38,13 +38,16 @@ export async function autoStartAction(ids: string[]): Promise<Result> {
   return done(`${count} started.`, count > 0);
 }
 
-/** One project for each pasted link. A website you already have is not added twice. */
-export async function startProjectsAction(text: string): Promise<Result> {
+/**
+ * One lead for each pasted link; a website you already have is not added twice.
+ * With a demo it is queued for the worker. Without one, the website is read now and nothing is built.
+ */
+export async function startProjectsAction(text: string, withDemo: boolean): Promise<Result> {
   const user = await requireUser();
-  if (!STUDIO) return { ok: false, message: "Demos are generated on your computer." };
+  if (!STUDIO) return { ok: false, message: "Websites are read on your computer." };
   const words = z.string().max(5000).parse(text).split(/[\s,]+/).filter(Boolean);
   if (!words.length) return { ok: false, message: "Paste a website link first." };
-  if (words.length > 20) return { ok: false, message: "Start up to 20 websites at a time." };
+  if (words.length > 20) return { ok: false, message: "Add up to 20 websites at a time." };
 
   const clients = await db.client.findMany({ where: { websiteUrl: { not: null } }, include: { demos: { where: { slug: { not: null } }, include: { page: { select: { demoId: true } } } } } });
   const byKey = new Map(clients.map((c) => [urlKey(c.websiteUrl!), c]));
@@ -64,17 +67,31 @@ export async function startProjectsAction(text: string): Promise<Result> {
     const demo = known?.demos[0];
     if (demo) {
       if (demo.page) skipped.push(`${known.businessName} already has a demo`);
+      else if (!withDemo && demo.siteDetails) skipped.push(`${known.businessName} is already in your leads`);
       else ids.push(demo.id);
       continue;
     }
     const client = known ?? (await saveClient(db, user.id, ClientInput.parse({ businessName: hostName(url), websiteUrl: url })));
     const made = await db.demo.create({ data: { clientId: client.id, title: `${client.businessName} redesign`, originalUrl: url, slug: newSlug(client.businessName) } });
-    await db.activityLog.create({ data: { userId: user.id, clientId: client.id, action: "demo requested", detail: { name: made.title } } });
+    await db.activityLog.create({ data: { userId: user.id, clientId: client.id, action: withDemo ? "demo requested" : "website imported", detail: { name: client.businessName } } });
     ids.push(made.id);
   }
-  const count = ids.length ? await queue(ids) : 0;
+
+  let count = 0;
+  if (withDemo) count = ids.length ? await queue(ids) : 0;
+  else {
+    const model = (await db.setting.findUnique({ where: { key: "model" } }))?.value ?? process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+    for (const id of ids) {
+      try {
+        await readProject(db, id, model);
+        count++;
+      } catch (e) {
+        skipped.push(`Added, but the website could not be read: ${(e as Error).message.slice(0, 160)}`);
+      }
+    }
+  }
   const notes = skipped.length ? ` ${skipped.join("; ")}.` : "";
-  return done(`${count} started.${notes}`, count > 0 && !skipped.length);
+  return done(`${count} ${withDemo ? "added, demo started" : "added with the details from the website"}.${notes}`, count > 0 && !skipped.length);
 }
 
 const Review = z.object({ id: Id, to: z.email("Enter a valid email address."), subject: z.string().trim().min(1, "Enter a subject.").max(190), body: z.string().trim().min(1, "Enter a message.").max(5000) });
@@ -97,7 +114,7 @@ export async function reviewSendAction(input: unknown): Promise<Result> {
   const user = await requireUser();
   const data = Review.safeParse(input);
   if (!data.success) return { ok: false, message: data.error.issues[0].message };
-  if (!mailReady()) return { ok: false, message: "Add SMTP_PASSWORD to the .env file first." };
+  if (!mailReady()) return { ok: false, message: "Add RESEND_API_KEY (or SMTP_PASSWORD) to the .env file first." };
   const { id, subject, body } = data.data;
   const to = data.data.to.toLowerCase();
   const p = await db.proposal.findUnique({ where: { id }, include: { client: true, emails: { where: { status: { in: ["SENDING", "ACCEPTED"] } }, take: 1 } } });
@@ -117,4 +134,15 @@ export async function reviewSendAction(input: unknown): Promise<Result> {
   const first = await db.proposal.updateMany({ where: { id, status: { in: ["DRAFT", "FAILED"] } }, data: approval });
   if (!first.count) await db.proposal.updateMany({ where: { id, status: "APPROVED", NOT: { subject, body } }, data: approval });
   return sendAction(id);
+}
+
+/** Removes the client with its demos, proposals and email history. The page asks first. */
+export async function deleteLeadAction(clientId: string): Promise<Result> {
+  const user = await requireUser();
+  const client = await db.client.findUnique({ where: { id: Id.parse(clientId) }, select: { id: true, businessName: true, demos: { select: { id: true } } } });
+  if (!client) return done("That lead is already gone.");
+  await db.setting.deleteMany({ where: { key: { in: client.demos.flatMap((d) => [autoKey(d.id), `uploaded:${d.id}`]) } } });
+  await deleteClient(db, user.id, client.id);
+  revalidatePath("/", "layout");
+  return done(`${client.businessName} deleted.`);
 }

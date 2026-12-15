@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 const NAV = [
   { href: "/", label: "Overview" },
   { href: "/clients", label: "Clients" },
-  { href: "/demos", label: "Demos" },
+  { href: "/leads", label: "Leads" },
   { href: "/proposals", label: "Proposals" },
   { href: "/emails", label: "Emails" },
   { href: "/activity", label: "Activity" },
@@ -42,7 +42,7 @@ export function SiteHeader() {
             );
           })}
         </nav>
-        <Link href="/demos/create" className="btn">Create demo</Link>
+        <Link href="/leads/create" className="btn">Create lead</Link>
       </div>
     </header>
   );

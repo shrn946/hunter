@@ -41,3 +41,8 @@ export function Refresh({ active }: { active: boolean }) {
   }, [router, active]);
   return null;
 }
+
+/** Stands where a button for Claude would be on the hosted site, which cannot run it. */
+export function LocalOnly() {
+  return <button type="button" disabled title="Demos are generated on your own computer." className="cursor-not-allowed border border-dashed border-slate2 bg-mist px-3 py-1.5 text-xs font-semibold">Local Machine Required</button>;
+}

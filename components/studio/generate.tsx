@@ -7,7 +7,7 @@ import { applyPromptAction, setModelAction, uploadAction, type Template } from "
 import { MODELS } from "@/lib/mode";
 import { DemoEditor } from "./demo-editor";
 import { PromptBox } from "./prompt-box";
-import { useRun, useSelection } from "./shared";
+import { LocalOnly, useRun, useSelection } from "./shared";
 import { panel, small, table } from "./styles";
 
 export type Site = { id: string; business: string; url: string | null; slug: string; status: string; error: string | null; published: boolean; built: boolean; version: number; proposal: string | null; email: string; prompt: string; details: string; upload: "none" | "current" | "changed"; link: string | null };
@@ -32,7 +32,7 @@ export function Generation({ sites, paused, templates, model, studio }: { sites:
   return (
     <>
       {notice}
-      {!studio && <p className="mb-4 border-l-4 border-accent bg-white px-4 py-3 text-sm">Demos are generated on your computer. They show here as soon as they are built.</p>}
+      {!studio && <p className="mb-4 border-l-4 border-accent bg-white px-4 py-3 text-sm">Generate demo: Local Machine Required. Demos built on your computer show here.</p>}
       {studio && <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
         <label className="font-semibold text-ink">Claude model{" "}
           <select name="model" value={model} disabled={pending} onChange={(e) => run(() => setModelAction(e.target.value))} className="border border-slate2/40 bg-white px-2 py-1 font-normal">
@@ -62,11 +62,11 @@ export function Generation({ sites, paused, templates, model, studio }: { sites:
         <table className={table}>
           <thead><tr><th>{pick.all}</th><th>Business</th><th>Website</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
-            {sites.length === 0 && <tr><td colSpan={5}>No websites yet. Add one under Add Project.</td></tr>}
+            {sites.length === 0 && <tr><td colSpan={5}>No websites yet. Add one under Add Client.</td></tr>}
             {sites.map((s) => (
               <tr key={s.id}>
                 <td>{pick.box(s.id, s.business)}</td>
-                <td><Link href={`/demos/${s.id}`} className="font-semibold text-brand underline">{s.business}</Link></td>
+                <td><Link href={`/leads/${s.id}`} className="font-semibold text-brand underline">{s.business}</Link></td>
                 <td className="max-w-56 break-all">{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="underline">{s.url}</a>}</td>
                 <td>
                   <span className={s.status === "FAILED" ? "font-semibold text-red-700" : "font-semibold text-ink"}>{LABEL[s.status]}</span>
@@ -76,6 +76,7 @@ export function Generation({ sites, paused, templates, model, studio }: { sites:
                   <div className="flex flex-wrap gap-2">
                     <button className={small} onClick={() => setEditing(editing === s.id ? undefined : s.id)}>Edit</button>
                     {studio && (s.status === "NONE" || s.status === "FAILED") && <button className={small} disabled={pending} onClick={() => control("start", [s.id])}>{s.status === "FAILED" ? "Retry" : "Generate"}</button>}
+                    {!studio && (s.status === "NONE" || s.status === "FAILED") && <LocalOnly />}
                     {studio && (s.status === "QUEUED" || s.status === "BUILDING") && <button className={small} disabled={pending} onClick={() => control("stop", [s.id])}>Stop</button>}
                     {s.built && <button className={small} onClick={() => setPreview(preview === s.id ? undefined : s.id)}>Compare</button>}
                     {s.built && !s.proposal && <button className={small} disabled={pending} onClick={() => run(() => writeProposalsAction([s.id]))}>Write proposal</button>}
@@ -99,9 +100,9 @@ export function Generation({ sites, paused, templates, model, studio }: { sites:
           </figure>
           <figure>
             <figcaption className="mb-2 text-sm font-semibold text-ink">
-              Redesigned demo. <a className="text-brand underline" href={`/demos/${shown.id}/preview`} target="_blank" rel="noreferrer">Open full page</a>{studio && <> or <Link className="text-brand underline" href={`/demos/${shown.id}`}>ask for changes</Link></>}.
+              Redesigned demo. <a className="text-brand underline" href={`/leads/${shown.id}/preview`} target="_blank" rel="noreferrer">Open full page</a>{studio && <> or <Link className="text-brand underline" href={`/leads/${shown.id}`}>ask for changes</Link></>}.
             </figcaption>
-            <iframe key={shown.version} title="Redesigned demo" src={`/demos/${shown.id}/preview`} sandbox="allow-scripts" className="h-[600px] w-full border border-slate2/40 bg-white" />
+            <iframe key={shown.version} title="Redesigned demo" src={`/leads/${shown.id}/preview`} sandbox="allow-scripts" className="h-[600px] w-full border border-slate2/40 bg-white" />
           </figure>
         </div>
       )}

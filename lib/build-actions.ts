@@ -18,7 +18,7 @@ export async function rebuildAction(id: string, form: FormData) {
     where: { id, buildStatus: { in: ["DONE", "FAILED", "NONE"] } },
     data: { buildStatus: "QUEUED", buildError: null, ...(change && { buildPrompt: change }) },
   });
-  revalidatePath(`/demos/${id}`);
+  revalidatePath(`/leads/${id}`);
 }
 
 export async function publishAction(id: string, published: boolean) {
@@ -31,5 +31,5 @@ export async function publishAction(id: string, published: boolean) {
     await db.demo.update({ where: { id }, data: { demoUrl: null } });
   }
   await setPublished(db, user.id, id, published);
-  revalidatePath(`/demos/${id}`);
+  revalidatePath(`/leads/${id}`);
 }

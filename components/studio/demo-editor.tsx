@@ -4,7 +4,7 @@ import { useState } from "react";
 import { editDemoAction, pageCodeAction, savePageCodeAction, type Template } from "@/lib/editor-actions";
 import type { Site } from "./generate";
 import { PromptBox } from "./prompt-box";
-import { useRun } from "./shared";
+import { LocalOnly, useRun } from "./shared";
 import { small } from "./styles";
 
 export function DemoEditor({ site, templates, close, studio }: { site: Site; templates: Template[]; close: () => void; studio: boolean }) {
@@ -30,6 +30,7 @@ export function DemoEditor({ site, templates, close, studio }: { site: Site; tem
       <label className={label}>Website details (text you want used)<textarea name="editDetails" value={form.details} onChange={(e) => set("details")(e.target.value)} rows={4} className="field mt-1 font-normal" /></label>
       {studio && <PromptBox name="editPrompt" value={form.prompt} onChange={set("prompt")} templates={templates} label={site.built ? "What should Claude change?" : "Your prompt for Claude"} />}
       <div className="flex flex-wrap gap-3">
+        {!studio && !site.built && <LocalOnly />}
         {studio && <button type="button" className="btn" disabled={pending} onClick={() => save(true)}>{site.built ? "Save and apply changes" : "Save and generate"}</button>}
         <button type="button" className={small} disabled={pending} onClick={() => save(false)}>{studio ? "Save only" : "Save"}</button>
         {studio && site.built && code === undefined && <button type="button" className={small} onClick={() => pageCodeAction(site.id).then(setCode)}>Edit page code</button>}

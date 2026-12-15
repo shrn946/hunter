@@ -7,7 +7,7 @@ import { analyzeSite, type Found } from "@/lib/analyze";
 import { db } from "@/lib/db";
 import { importRows, newSlug } from "@/lib/import";
 import { liveBase, uploadDemo } from "@/lib/live";
-import { mailReady, sendMail } from "@/lib/mailer";
+import { mailFrom, mailReady, sendMail } from "@/lib/mailer";
 import { STUDIO } from "@/lib/mode";
 import { composeEmail, DAILY_LIMIT, publicDemoUrl, setPublished, shareLink } from "@/lib/outreach";
 import { saveClient } from "@/lib/records";
@@ -32,7 +32,7 @@ const linkFor = (d: { slug: string | null; demoUrl: string | null }) =>
   d.slug ? (publicDemoUrl(d.slug) ?? (liveBase() && d.demoUrl?.startsWith(`${liveBase()}/d/`) ? d.demoUrl : null)) : null;
 
 const done = (message: string, ok = true): Result => {
-  revalidatePath("/demos/create");
+  revalidatePath("/leads/create");
   return { ok, message };
 };
 
@@ -138,7 +138,7 @@ export async function approveAction(ids: string[]): Promise<Result> {
 /** Sends one approved email. The page calls this once per selected client, so each has its own result. */
 export async function sendAction(id: string): Promise<Result> {
   const user = await requireUser();
-  if (!mailReady()) return { ok: false, message: "Add the SMTP settings first." };
+  if (!mailReady()) return { ok: false, message: "Add RESEND_API_KEY (or the SMTP settings) first." };
   const p = await db.proposal.findUnique({ where: { id: Id.parse(id) }, include: { client: true, demo: true } });
   if (!p || p.status !== "APPROVED" || !p.approvedAt) return { ok: false, message: "Only approved emails can be sent." };
   const to = p.client.email;
@@ -177,12 +177,12 @@ export async function sendAction(id: string): Promise<Result> {
 /** Sends the email to your own mailbox only. Not recorded as a client send. */
 export async function sendTestAction(id: string): Promise<Result> {
   await requireUser();
-  if (!mailReady()) return { ok: false, message: "Add the SMTP settings first." };
+  if (!mailReady()) return { ok: false, message: "Add RESEND_API_KEY (or the SMTP settings) first." };
   const p = await db.proposal.findUnique({ where: { id: Id.parse(id) }, include: { demo: true } });
   if (!p?.body || !p.demo?.slug) return { ok: false, message: "There is nothing to send yet." };
   try {
-    await sendMail(process.env.SMTP_USER!, `[Test] ${p.subject}`, composeEmail(p.body, linkFor(p.demo) ?? "(no public address yet)"));
-    return { ok: true, message: `Test sent to ${process.env.SMTP_USER}.` };
+    await sendMail(mailFrom(), `[Test] ${p.subject}`, composeEmail(p.body, linkFor(p.demo) ?? "(no public address yet)"));
+    return { ok: true, message: `Test sent to ${mailFrom()}.` };
   } catch (e) {
     return { ok: false, message: (e as Error).message.slice(0, 300) };
   }
@@ -198,7 +198,7 @@ export async function analyzeAction(address: string): Promise<Result & { url?: s
     const { found, claudeError } = await analyzeSite(url, model);
     const got = [found.email && "email", found.phone && "phone", found.location && "location", found.socialLinks.length && `${found.socialLinks.length} social link(s)`].filter(Boolean);
     const missing = [!found.email && "email", !found.phone && "phone", !found.socialLinks.length && "social links"].filter(Boolean);
-    const summary = `Found: ${got.join(", ") || "no contact details"}.${missing.length ? ` Not found: ${missing.join(", ")}.` : ""} Check the boxes, then add the project.`;
+    const summary = `Found: ${got.join(", ") || "no contact details"}.${missing.length ? ` Not found: ${missing.join(", ")}.` : ""} Check the boxes, then add the client.`;
     return { ok: !claudeError, message: claudeError ? `Claude could not organise it (${claudeError}). What the page itself shows is filled in.` : summary, url, found };
   } catch (e) {
     return { ok: false, message: `Could not read that website: ${(e as Error).message.slice(0, 200)}` };
@@ -227,7 +227,7 @@ export async function addProjectAction(input: unknown, build: boolean): Promise<
     client = all.find((c) => urlKey(c.websiteUrl!) === urlKey(url)) ?? null;
   }
   if (client && (await db.demo.count({ where: { clientId: client.id, slug: { not: null } } }))) {
-    return { ok: false, message: `${client.businessName} is already in your projects. Use Edit under Demo Generation.` };
+    return { ok: false, message: `${client.businessName} is already in your leads. Use Edit under Demo Generation.` };
   }
   if (!client) client = await saveClient(db, user.id, data.data);
   else {
@@ -246,7 +246,7 @@ export async function addProjectAction(input: unknown, build: boolean): Promise<
     data: { clientId: client.id, title: `${client.businessName} redesign`.slice(0, 190), originalUrl: url || null, siteDetails: details, buildPrompt: prompt, slug: newSlug(client.businessName), ...(build && { buildStatus: "QUEUED" }) },
   });
   await db.activityLog.create({ data: { userId: user.id, clientId: client.id, action: "demo requested", detail: { name: demo.title } } });
-  return done(`${client.businessName} added${build ? " and queued" : ""}. See it under Demo Generation.`);
+  return done(`${client.businessName} added${build ? " and queued" : ""}. See it under Leads.`);
 }
 
 const Direct = z.object({ demoId: Id, to: z.email("Enter a valid email address."), subject: z.string().trim().min(1, "Enter a subject.").max(190), body: z.string().trim().min(1, "Enter a message.").max(5000), withDemo: z.boolean() });
@@ -256,7 +256,7 @@ export async function sendDirectAction(input: unknown): Promise<Result> {
   const user = await requireUser();
   const parsed = Direct.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
-  if (!mailReady()) return { ok: false, message: "Add SMTP_PASSWORD to the .env file first." };
+  if (!mailReady()) return { ok: false, message: "Add RESEND_API_KEY (or SMTP_PASSWORD) to the .env file first." };
   const { demoId, subject, body, withDemo } = parsed.data;
   const to = parsed.data.to.toLowerCase();
   const demo = await db.demo.findUnique({ where: { id: demoId }, include: { client: true, page: { select: { updatedAt: true } } } });
@@ -287,6 +287,18 @@ export async function sendDirectAction(input: unknown): Promise<Result> {
   if (!demo.client.email) await db.client.update({ where: { id: demo.clientId }, data: { email: to } });
   await db.client.updateMany({ where: { id: demo.clientId, status: { in: ["NEW", "DEMO_CREATED", "PROPOSAL_READY"] } }, data: { status: "SENT" } });
   await db.activityLog.create({ data: { userId: user.id, clientId: demo.clientId, action: "email sent", detail: { name: demo.client.businessName } } });
-  revalidatePath("/demos");
+  revalidatePath("/leads");
   return { ok: true, message: `Sent to ${to}.` };
+}
+
+/** Keeps a corrected email address on the client without sending anything. */
+export async function saveEmailAction(demoId: string, email: string): Promise<Result> {
+  await requireUser();
+  const to = z.email().safeParse(email.trim().toLowerCase());
+  if (!to.success) return { ok: false, message: "Enter a valid email address." };
+  const demo = await db.demo.findUnique({ where: { id: Id.parse(demoId) }, select: { clientId: true } });
+  if (!demo) return { ok: false, message: "That demo no longer exists." };
+  await db.client.update({ where: { id: demo.clientId }, data: { email: to.data } });
+  revalidatePath("/leads");
+  return { ok: true, message: "Email address saved." };
 }

@@ -17,9 +17,9 @@ import { mailReady } from "@/lib/mailer";
 import { STUDIO } from "@/lib/mode";
 import { composeEmail, publicDemoUrl } from "@/lib/outreach";
 
-export const metadata: Metadata = { title: "Create demo" };
+export const metadata: Metadata = { title: "Create lead" };
 
-const TABS = [["projects", "Projects"], ["import", "Add Project"], ["websites", "Imported Websites"], ["demos", "Demo Generation"], ["proposals", "Proposal Generation"], ["emails", "Email Management"]] as const;
+const TABS = [["projects", "Leads"], ["import", "Add Client"], ["websites", "Imported Websites"], ["demos", "Demo Generation"], ["proposals", "Proposal Generation"], ["emails", "Email Management"]] as const;
 
 export default async function CreateDemoPage({ searchParams }: { searchParams: Promise<{ tab?: string; client?: string }> }) {
   await requireUser();
@@ -31,7 +31,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
     db.demo.findMany({
       where: { slug: { not: null } },
       include: {
-        client: { select: { businessName: true, email: true } },
+        client: { select: { businessName: true, email: true, phone: true } },
         page: { select: { updatedAt: true } },
         proposals: { orderBy: { createdAt: "asc" }, take: 1, include: { emails: { orderBy: { createdAt: "desc" }, take: 1 } } },
       },
@@ -78,7 +78,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
     const last = p?.emails[0];
     const link = publicDemoUrl(d.slug!) ?? (liveBase() ? `${liveBase()}/d/${d.slug}` : null);
     return {
-      id: d.id, business: d.client.businessName, url: d.originalUrl, email: d.client.email ?? "", status: d.buildStatus, error: d.buildError,
+      id: d.id, clientId: d.clientId, business: d.client.businessName, url: d.originalUrl, email: d.client.email ?? "", phone: d.client.phone ?? "", status: d.buildStatus, error: d.buildError,
       built: !!d.page, version: d.page?.updatedAt.getTime() ?? 0,
       proposal: p ? { id: p.id, status: p.status, subject: p.subject, body: p.body, error: p.error } : null,
       sent: last?.status === "ACCEPTED" ? last.createdAt.toISOString().slice(0, 10) : null,
@@ -89,7 +89,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
   }).reverse();
 
   const counts = [
-    ["Projects", demos.length],
+    ["Leads", demos.length],
     ["Demos created", demos.filter((d) => d.page).length],
     ["Proposals generated", mails.filter((m) => m.body).length],
     ["Emails ready", mails.filter((m) => m.stage === "Ready").length],
@@ -99,7 +99,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageBanner title="Create demo" intro="Import websites, build their demos, write proposals and send them." />
+      <PageBanner title="Create lead" intro="Add a client from their website, with or without a demo, then write to them." />
       <Section>
         <Refresh active={busy} />
         <dl className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -117,7 +117,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
         </p>
         <nav aria-label="Workflow steps" className="mb-6 flex gap-1 overflow-x-auto border-b border-slate2/30">
           {TABS.map(([key, label]) => (
-            <Link key={key} href={`/demos/create?tab=${key}`} aria-current={tab === key ? "page" : undefined}
+            <Link key={key} href={`/leads/create?tab=${key}`} aria-current={tab === key ? "page" : undefined}
               className={`whitespace-nowrap border-b-4 px-4 py-2 font-display font-bold uppercase tracking-[0.08em] ${tab === key ? "border-brand text-ink" : "border-transparent hover:text-brand"}`}>
               {label}{key === "websites" && rows.length ? ` (${rows.length})` : ""}
             </Link>

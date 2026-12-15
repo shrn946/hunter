@@ -19,7 +19,7 @@ async function studioUser() {
 }
 
 const done = (message: string, ok = true): Result => {
-  revalidatePath("/demos/create");
+  revalidatePath("/leads/create");
   return { ok, message };
 };
 

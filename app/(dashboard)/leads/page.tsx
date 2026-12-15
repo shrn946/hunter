@@ -9,7 +9,7 @@ import { STUDIO } from "@/lib/mode";
 import { DEPLOYMENT_STATUS } from "@/lib/labels";
 import { composeEmail, shareLink } from "@/lib/outreach";
 
-export const metadata: Metadata = { title: "Demos" };
+export const metadata: Metadata = { title: "Leads" };
 
 export default async function DemosPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireUser();
@@ -37,17 +37,17 @@ export default async function DemosPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageBanner title="Demos" intro="Redesign demos linked to each client." />
+      <PageBanner title="Leads" intro="Businesses you are approaching, with their demos." />
       <Section>
         <div className="mb-6 flex flex-wrap gap-4">
-          <Link href="/demos/create" className="btn">Create demo</Link>
-          <Link href="/demos/new" className="self-center text-sm font-semibold text-brand underline">Add an existing demo</Link>
+          <Link href="/leads/create" className="btn">Create lead</Link>
+          <Link href="/leads/new" className="self-center text-sm font-semibold text-brand underline">Add an existing demo</Link>
         </div>
-        <Filters q={q} status={status} options={DEPLOYMENT_STATUS} path="/demos" />
+        <Filters q={q} status={status} options={DEPLOYMENT_STATUS} path="/leads" />
         {demos.length === 0 ? (
-          <EmptyState title="No demos found" text={q || status ? "Try a different search or status." : "Add a client, then add a demo for them."} />
+          <EmptyState title="No leads found" text={q || status ? "Try a different search or status." : "Add a client under Create lead."} />
         ) : (
-          <DemoList rows={rows} studio={STUDIO} />
+          <DemoList rows={rows} studio={STUDIO} write={String(params.write ?? "")} />
         )}
       </Section>
     </>

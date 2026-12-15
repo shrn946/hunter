@@ -61,7 +61,7 @@ export function Review({ rows }: { rows: Checked[] }) {
         <table className={table}>
           <thead><tr><th>{pick.all}</th>{HEADS.map((h) => <th key={h}>{h}</th>)}<th>Check</th></tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={8}>Nothing to review. Upload a file under Add Project.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={8}>Nothing to review. Upload a file under Add Client.</td></tr>}
             {rows.map((row) => (
               <tr key={row.id}>
                 <td>{pick.box(row.id, row.businessName || row.websiteUrl)}</td>

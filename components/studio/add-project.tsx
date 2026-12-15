@@ -4,8 +4,7 @@ import { useState } from "react";
 import { addProjectAction, analyzeAction } from "@/lib/studio-actions";
 import type { Template } from "@/lib/editor-actions";
 import { PromptBox } from "./prompt-box";
-import { useRun } from "./shared";
-import { small } from "./styles";
+import { LocalOnly, useRun } from "./shared";
 
 export type Start = { clientId: string; businessName: string; websiteUrl: string; email: string };
 
@@ -16,7 +15,8 @@ export function AddProject({ start, templates, studio }: { start?: Start; templa
   const { run, pending, notice } = useRun();
   const [form, setForm] = useState({ ...EMPTY, ...start });
   const set = (key: keyof typeof EMPTY) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
-  const add = (build: boolean) => run(() => addProjectAction(form, build), () => setForm(EMPTY));
+  const [withDemo, setWithDemo] = useState(false);
+  const add = () => run(() => addProjectAction(form, studio && withDemo), () => setForm(EMPTY));
   const [reading, setReading] = useState(false);
   const label = "block text-sm font-semibold text-ink";
 
@@ -36,7 +36,7 @@ export function AddProject({ start, templates, studio }: { start?: Start; templa
   }
 
   return (
-    <form className="grid gap-4 border-t-4 border-brand bg-white p-6" onSubmit={(e) => { e.preventDefault(); add(false); }}>
+    <form className="grid gap-4 border-t-4 border-brand bg-white p-6" onSubmit={(e) => { e.preventDefault(); add(); }}>
       {notice}
       <div className="flex flex-wrap items-end gap-3">
         <label className={`${label} min-w-64 flex-1`}>Website address<input name="websiteUrl" maxLength={500} placeholder="example.com" value={form.websiteUrl} onChange={(e) => set("websiteUrl")(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (studio) analyze(); } }} className="field mt-1 font-normal" /></label>
@@ -55,10 +55,11 @@ export function AddProject({ start, templates, studio }: { start?: Start; templa
           <summary className="cursor-pointer text-sm font-semibold text-brand">Add your own prompt (optional)</summary>
           <div className="mt-3"><PromptBox name="prompt" value={form.prompt} onChange={set("prompt")} templates={templates} label="Your prompt for Claude" /></div>
         </details>
-      ) : <p className="text-sm">Reading websites and generating demos happen on your computer. Projects added here appear there too.</p>}
+      ) : <p className="text-sm">Reading websites and generating demos happen on your computer. Clients added here appear there too.</p>}
       <div className="flex flex-wrap gap-3">
-        <button type="submit" className="btn" disabled={pending}>Add project</button>
-        {studio && <button type="button" className={small} disabled={pending} onClick={(e) => e.currentTarget.form!.reportValidity() && add(true)}>Add and create demo</button>}
+        <button type="submit" className="btn" disabled={pending}>Add client</button>
+        {studio && <label className="flex items-center gap-2 text-sm font-semibold text-ink"><input type="checkbox" name="withDemo" checked={withDemo} onChange={(e) => setWithDemo(e.target.checked)} />Create a demo too</label>}
+        {!studio && <span className="flex items-center gap-2 text-sm font-semibold text-ink">Create a demo: <LocalOnly /></span>}
       </div>
     </form>
   );

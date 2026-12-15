@@ -33,7 +33,7 @@ export async function saveDemoAction(id: string | null, _: FormState, form: Form
   if (!data) return failed;
   const demo = await records.saveDemo(db, user.id, data, id ?? undefined);
   revalidatePath("/", "layout");
-  redirect(`/demos/${demo.id}?saved=1`);
+  redirect(`/leads/${demo.id}?saved=1`);
 }
 
 export async function deleteClientAction(id: string) {
@@ -47,5 +47,5 @@ export async function deleteDemoAction(id: string) {
   const user = await requireUser();
   await records.deleteDemo(db, user.id, id);
   revalidatePath("/", "layout");
-  redirect("/demos");
+  redirect("/leads");
 }

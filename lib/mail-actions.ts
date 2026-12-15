@@ -20,7 +20,7 @@ export async function testEmailAction(_: TestState, form: FormData): Promise<Tes
   const reply = (ok: boolean, message: string) => ({ ok, message, values, at: Date.now() });
   const input = Input.safeParse(values);
   if (!input.success) return reply(false, input.error.issues[0].message);
-  if (!mailReady()) return reply(false, "Add SMTP_PASSWORD to the .env file first.");
+  if (!mailReady()) return reply(false, "Add RESEND_API_KEY (or SMTP_PASSWORD) to the .env file first.");
   const { to, subject, text } = input.data;
   try {
     await sendMail(to, subject, text);

@@ -1,4 +1,5 @@
 import { AutoRefresh } from "@/components/build";
+import { LocalOnly } from "@/components/studio/shared";
 import { publishAction, rebuildAction } from "@/lib/build-actions";
 import { STUDIO } from "@/lib/mode";
 
@@ -18,9 +19,9 @@ export function BuildPanel({ id, slug, status, error, published, built, version 
       </p>
       {built && (
         <>
-          <iframe key={version} title="Demo preview" src={`/demos/${id}/preview`} sandbox="allow-scripts" className="mt-4 h-[600px] w-full border border-slate2/40" />
+          <iframe key={version} title="Demo preview" src={`/leads/${id}/preview`} sandbox="allow-scripts" className="mt-4 h-[600px] w-full border border-slate2/40" />
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
-            <a href={`/demos/${id}/preview`} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">Open full page</a>
+            <a href={`/leads/${id}/preview`} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">Open full page</a>
             <form action={publishAction.bind(null, id, !published)}>
               <button type="submit" className="btn">{published ? "Unpublish" : "Publish"}</button>
             </form>
@@ -28,6 +29,7 @@ export function BuildPanel({ id, slug, status, error, published, built, version 
           </div>
         </>
       )}
+      {!STUDIO && !busy && !built && <p className="mt-4"><LocalOnly /></p>}
       {STUDIO && !busy && (
         <form action={rebuildAction.bind(null, id)} className="mt-5">
           {built && <textarea name="change" required rows={3} aria-label="What should change" placeholder="What should change?" className="field" />}

@@ -69,7 +69,7 @@ export function Outreach({ mails, mode, mailReady }: { mails: Mail[]; mode: "pro
   return (
     <>
       {notice}
-      {mode === "emails" && !mailReady && <p className="mb-4 border-l-4 border-amber-600 bg-white px-4 py-3 text-sm">Sending is off until <code>SMTP_USER</code> and <code>SMTP_PASSWORD</code> are set in <code>.env</code> (or in the hosting settings).</p>}
+      {mode === "emails" && !mailReady && <p className="mb-4 border-l-4 border-amber-600 bg-white px-4 py-3 text-sm">Sending is off until <code>RESEND_API_KEY</code> (or <code>SMTP_USER</code> and <code>SMTP_PASSWORD</code>) is set in <code>.env</code> (or in the hosting settings).</p>}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {mode === "proposals" ? (
           <>

@@ -27,15 +27,15 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <div className="mt-10 flex items-center justify-between gap-4">
           <h2 className="text-2xl font-bold tracking-wide text-ink">Demos</h2>
           <div className="flex flex-wrap gap-3">
-            <Link href={`/demos/create?client=${client.id}`} className="btn">Create demo</Link>
-            <Link href={`/demos/new?client=${client.id}`} className="self-center text-sm font-semibold text-brand underline">Add an existing demo</Link>
+            <Link href={`/leads/create?client=${client.id}`} className="btn">Create demo</Link>
+            <Link href={`/leads/new?client=${client.id}`} className="self-center text-sm font-semibold text-brand underline">Add an existing demo</Link>
           </div>
         </div>
         <ul className="mt-4 divide-y divide-mist bg-white">
           {client.demos.length === 0 && <li className="px-4 py-3 text-sm">No demos yet.</li>}
           {client.demos.map((d) => (
             <li key={d.id} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm">
-              <Link href={`/demos/${d.id}`} className="font-semibold text-brand underline">{d.title}</Link>
+              <Link href={`/leads/${d.id}`} className="font-semibold text-brand underline">{d.title}</Link>
               <span>{DEPLOYMENT_STATUS[d.deploymentStatus]}</span>
             </li>
           ))}

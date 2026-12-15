@@ -10,7 +10,7 @@ function binary() {
   return existsSync(local) ? local : "claude";
 }
 
-const SECRETS = ["DATABASE_URL", "LIVE_DATABASE_URL", "AUTH_SECRET", "ADMIN_PASSWORD", "SMTP_PASSWORD", "HOSTINGER_API_TOKEN"];
+const SECRETS = ["DATABASE_URL", "LIVE_DATABASE_URL", "AUTH_SECRET", "ADMIN_PASSWORD", "SMTP_PASSWORD", "RESEND_API_KEY", "HOSTINGER_API_TOKEN"];
 
 export function runClaude(prompt: string, system: string, cwd: string, signal?: AbortSignal, model = process.env.CLAUDE_MODEL || "claude-opus-5-5"): Promise<string> {
   const env = { ...process.env };
