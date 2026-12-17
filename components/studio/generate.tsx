@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { buildControlAction, pauseAction, writeProposalsAction } from "@/lib/studio-actions";
 import { applyPromptAction, setModelAction, uploadAction, type Template } from "@/lib/editor-actions";
-import { MODELS } from "@/lib/mode";
+import { MODELS } from "@/lib/models";
 import { DemoEditor } from "./demo-editor";
 import { PromptBox } from "./prompt-box";
 import { LocalOnly, useRun, useSelection } from "./shared";
@@ -36,7 +36,7 @@ export function Generation({ sites, paused, templates, model, studio }: { sites:
       {studio && <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
         <label className="font-semibold text-ink">Claude model{" "}
           <select name="model" value={model} disabled={pending} onChange={(e) => run(() => setModelAction(e.target.value))} className="border border-slate2/40 bg-white px-2 py-1 font-normal">
-            {MODELS.map((m) => <option key={m}>{m}</option>)}
+            {Object.keys(MODELS).map((m) => <option key={m}>{m}</option>)}
           </select>
         </label>
         <details className="w-full">

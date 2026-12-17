@@ -20,13 +20,14 @@ export function useRun() {
   return { run, pending, notice };
 }
 
-export function useSelection(ids: string[]) {
+/** `page`: the rows the header box stands for, when the list is shown in pages. */
+export function useSelection(ids: string[], page = ids) {
   const [picked, setPicked] = useState<string[]>([]);
   const selected = picked.filter((id) => ids.includes(id));
   return {
     selected,
     clear: () => setPicked([]),
-    all: <input type="checkbox" aria-label="Select all" checked={ids.length > 0 && selected.length === ids.length} onChange={(e) => setPicked(e.target.checked ? ids : [])} />,
+    all: <input type="checkbox" aria-label="Select all" checked={page.length > 0 && page.every((id) => selected.includes(id))} onChange={(e) => setPicked(e.target.checked ? [...new Set([...selected, ...page])] : selected.filter((id) => !page.includes(id)))} />,
     box: (id: string, label: string) => (
       <input type="checkbox" aria-label={`Select ${label}`} checked={selected.includes(id)} onChange={(e) => setPicked(e.target.checked ? [...selected, id] : selected.filter((x) => x !== id))} />
     ),

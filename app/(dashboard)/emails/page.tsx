@@ -16,7 +16,7 @@ export default async function EmailsPage() {
         <p className="mb-4 text-sm">
           {mailReady() ? `Sends from ${mailFrom()} through ${mailService()}.` : "Sending is off until RESEND_API_KEY (or the mailbox password, SMTP_PASSWORD) is set in the .env file."}
         </p>
-        <TestEmailForm to={user.email} />
+        <TestEmailForm to={user.email} from={mailFrom()} />
       </Section>
     </>
   );

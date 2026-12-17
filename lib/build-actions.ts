@@ -5,12 +5,13 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { removeLiveDemo } from "@/lib/live";
 import { STUDIO } from "@/lib/mode";
+import { canGenerate, kickOnline } from "@/lib/online";
 import { setPublished } from "@/lib/outreach";
 
 /** Queues a change to a built demo, or another try after a failure. */
 export async function rebuildAction(id: string, form: FormData) {
   await requireUser();
-  if (!STUDIO) return;
+  if (!(await canGenerate())) return;
   const change = String(form.get("change") ?? "").trim().slice(0, 4000);
   const demo = await db.demo.findUnique({ where: { id }, select: { page: { select: { demoId: true } } } });
   if (!demo || (demo.page && !change)) return;
@@ -18,6 +19,7 @@ export async function rebuildAction(id: string, form: FormData) {
     where: { id, buildStatus: { in: ["DONE", "FAILED", "NONE"] } },
     data: { buildStatus: "QUEUED", buildError: null, ...(change && { buildPrompt: change }) },
   });
+  kickOnline();
   revalidatePath(`/leads/${id}`);
 }
 

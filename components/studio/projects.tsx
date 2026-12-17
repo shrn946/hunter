@@ -59,7 +59,7 @@ function Review({ project, mailReady, close, onSent }: { project: Project; mailR
         </figure>
         <div className="grid content-start gap-3">
           {notice}
-          <label className={label}>Send to<input name="to" type="email" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} className="field mt-1 font-normal" /></label>
+          <label className={label}>Send to<input name="to" type="text" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} className="field mt-1 font-normal" /></label>
           <label className={label}>Subject<input name="subject" maxLength={190} value={mail.subject} onChange={(e) => setMail({ ...mail, subject: e.target.value })} className="field mt-1 font-normal" /></label>
           <label className={label}>Message<textarea name="body" rows={10} maxLength={5000} value={mail.body} onChange={(e) => setMail({ ...mail, body: e.target.value })} className="field mt-1 font-normal" /></label>
           <div className="bg-mist p-3">

@@ -11,7 +11,7 @@ const CLIENT_FIELDS: Field[] = [
   { name: "businessName", label: "Business name", required: true },
   { name: "status", label: "Status", options: CLIENT_STATUS },
   { name: "websiteUrl", label: "Website address", type: "url" },
-  { name: "email", label: "Email", type: "email" },
+  { name: "email", label: "Email (several: separate with commas)" },
   { name: "phone", label: "Phone", type: "tel" },
   { name: "location", label: "Location" },
   { name: "demoUrl", label: "Demo website address", type: "url" },

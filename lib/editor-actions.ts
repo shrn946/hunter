@@ -5,7 +5,9 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { uploadDemo } from "@/lib/live";
-import { MODELS, STUDIO } from "@/lib/mode";
+import { canGenerate, kickOnline } from "@/lib/online";
+import { MODEL_ID } from "@/lib/models";
+import { EmailList } from "@/lib/emails";
 import { publicDemoUrl, setPublished } from "@/lib/outreach";
 import type { Result } from "@/lib/studio-actions";
 import { toUrl } from "@/lib/urls";
@@ -14,7 +16,7 @@ const Id = z.string().min(1).max(40);
 
 async function studioUser() {
   const user = await requireUser();
-  if (!STUDIO) throw new Error("Only available on your computer.");
+  if (!(await canGenerate())) throw new Error("Only available on your computer.");
   return user;
 }
 
@@ -49,13 +51,13 @@ export async function deleteTemplateAction(name: string): Promise<Result> {
 
 export async function setModelAction(model: string): Promise<Result> {
   await studioUser();
-  await setSetting("model", z.enum(MODELS).parse(model));
+  await setSetting("model", z.string().regex(MODEL_ID).parse(model));
   return done(`New demos and proposals will use ${model}.`);
 }
 
 const Edit = z.object({
   businessName: z.string().trim().min(1).max(190),
-  email: z.string().trim().max(190).refine((v) => !v || z.email().safeParse(v).success),
+  email: EmailList,
   websiteUrl: z.string().trim().max(500),
   details: z.string().trim().max(8000),
   prompt: z.string().trim().max(4000),
@@ -64,7 +66,7 @@ const Edit = z.object({
 /** Saves the client's details and the prompt, and optionally queues the build. */
 export async function editDemoAction(id: string, input: unknown, build: boolean): Promise<Result> {
   await requireUser();
-  if (build && !STUDIO) return { ok: false, message: "Demos are generated on your computer." };
+  if (build && !(await canGenerate())) return { ok: false, message: "Demos are generated on your computer." };
   const parsed = Edit.safeParse(input);
   if (!parsed.success) return { ok: false, message: "Check the business name and email address." };
   const { businessName, email, websiteUrl, details, prompt } = parsed.data;
@@ -75,7 +77,7 @@ export async function editDemoAction(id: string, input: unknown, build: boolean)
   if (build && demo.page && !prompt) return { ok: false, message: "Write what should change." };
   const url = toUrl(websiteUrl) || null;
   await db.$transaction([
-    db.client.update({ where: { id: demo.clientId }, data: { businessName, email: email.toLowerCase() || null, websiteUrl: url } }),
+    db.client.update({ where: { id: demo.clientId }, data: { businessName, email: email || null, websiteUrl: url } }),
     db.demo.update({ where: { id }, data: { originalUrl: url, siteDetails: details, buildPrompt: prompt, ...(build && { buildStatus: "QUEUED", buildError: null }) } }),
   ]);
   return done(build ? "Saved and queued." : "Saved.");

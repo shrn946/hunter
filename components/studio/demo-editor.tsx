@@ -24,7 +24,7 @@ export function DemoEditor({ site, templates, close, studio }: { site: Site; tem
       {notice}
       <div className="grid gap-3 md:grid-cols-3">
         <label className={label}>Business name<input name="editName" value={form.businessName} onChange={(e) => set("businessName")(e.target.value)} className="field mt-1 font-normal" /></label>
-        <label className={label}>Email<input name="editEmail" type="email" value={form.email} onChange={(e) => set("email")(e.target.value)} className="field mt-1 font-normal" /></label>
+        <label className={label}>Email<input name="editEmail" type="text" value={form.email} onChange={(e) => set("email")(e.target.value)} className="field mt-1 font-normal" /></label>
         <label className={label}>Website address<input name="editUrl" value={form.websiteUrl} onChange={(e) => set("websiteUrl")(e.target.value)} className="field mt-1 font-normal" /></label>
       </div>
       <label className={label}>Website details (text you want used)<textarea name="editDetails" value={form.details} onChange={(e) => set("details")(e.target.value)} rows={4} className="field mt-1 font-normal" /></label>

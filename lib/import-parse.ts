@@ -28,7 +28,7 @@ export function parseRows(cells: unknown[][]): Row[] {
       if (SOCIAL.test(value)) return void social.add(toUrl(value) || value);
       if (key === "social") return void (toUrl(value) && social.add(toUrl(value)));
       if (key && !out[key]) out[key] = key === "email" ? value.split(/[\s,;]+/)[0].toLowerCase() : value;
-      else if (!out.email && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(value)) out.email = value.toLowerCase();
+      else if (!out.email && value.split(/[\s,;]+/).filter(Boolean).every((v) => /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i.test(v))) out.email = value.toLowerCase().split(/[\s,;]+/).filter(Boolean).join(", ");
       else if (!out.websiteUrl && /^(https?:\/\/|www\.)|\.[a-z]{2,}(\/|$)/i.test(value) && toUrl(value)) out.websiteUrl = value;
       else if (!key && !out.phone && /^\+?[\d\s().-]{7,}$/.test(value)) out.phone = value;
       else if (!hasHeader && !out.businessName && !toUrl(value)) out.businessName = value;

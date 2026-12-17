@@ -34,3 +34,20 @@ export async function readSite(address: string) {
     `Page text:\n${clean($("body").text()).slice(0, 9000)}`,
   ].join("\n");
 }
+
+/** The inner pages a full-website demo needs: about, services, contact and the like. */
+export async function readMorePages(address: string) {
+  const { url, html } = await fetchPage(address);
+  const $ = load(html);
+  const found = new Map<string, string>();
+  $("a[href]").each((_, e) => {
+    try {
+      const u = new URL($(e).attr("href")!, url);
+      u.hash = "";
+      const kind = u.pathname.match(/about|service|contact|team|treatment|product|pricing/i)?.[0].toLowerCase();
+      if (kind && u.hostname === url.hostname && u.href !== url.href && !found.has(kind)) found.set(kind, u.href);
+    } catch {}
+  });
+  const pages = await Promise.all([...found.values()].slice(0, 4).map((page) => readSite(page).then((text) => text.slice(0, 4000)).catch(() => "")));
+  return pages.filter(Boolean);
+}

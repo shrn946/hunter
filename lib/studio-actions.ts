@@ -8,8 +8,13 @@ import { db } from "@/lib/db";
 import { importRows, newSlug } from "@/lib/import";
 import { liveBase, uploadDemo } from "@/lib/live";
 import { mailFrom, mailReady, sendMail } from "@/lib/mailer";
-import { STUDIO } from "@/lib/mode";
-import { composeEmail, DAILY_LIMIT, publicDemoUrl, setPublished, shareLink } from "@/lib/outreach";
+import { applyClaudeMode } from "@/lib/claude-mode";
+import { canGenerate, kickOnline } from "@/lib/online";
+import { loadBrand } from "@/lib/brand";
+import { composeHtml, composeText } from "@/lib/email-design";
+import { isUnsubscribed } from "@/lib/unsubscribe";
+import { emailProblem, joinEmails, splitEmails } from "@/lib/emails";
+import { DAILY_LIMIT, publicDemoUrl, setPublished, shareLink } from "@/lib/outreach";
 import { saveClient } from "@/lib/records";
 import { toUrl, urlKey } from "@/lib/urls";
 import { ClientInput } from "@/lib/validation";
@@ -23,7 +28,7 @@ const RowInput = z.object({ businessName: field(190), websiteUrl: field(500), em
 
 async function studioUser() {
   const user = await requireUser();
-  if (!STUDIO) throw new Error("Only available on your computer.");
+  if (!(await canGenerate())) throw new Error("Only available on your computer.");
   return user;
 }
 
@@ -72,6 +77,7 @@ export async function buildControlAction(action: "start" | "stop", ids: string[]
   const id = { in: Ids.parse(ids) };
   if (action === "start") {
     const { count } = await db.demo.updateMany({ where: { id, slug: { not: null }, buildStatus: { in: ["NONE", "FAILED"] } }, data: { buildStatus: "QUEUED", buildError: null } });
+    kickOnline();
     return done(`${count} added to the queue.`);
   }
   // A stopped change to an existing page goes back to "Demo Created"; the worker cancels anything running.
@@ -101,6 +107,7 @@ export async function writeProposalsAction(demoIds: string[], instructions = "")
     else await db.proposal.create({ data: { ...data, clientId: demo.clientId, demoId: demo.id, authorId: user.id } });
     count++;
   }
+  kickOnline();
   return done(`${count} proposals queued.`, count > 0);
 }
 
@@ -141,47 +148,65 @@ export async function sendAction(id: string): Promise<Result> {
   if (!mailReady()) return { ok: false, message: "Add RESEND_API_KEY (or the SMTP settings) first." };
   const p = await db.proposal.findUnique({ where: { id: Id.parse(id) }, include: { client: true, demo: true } });
   if (!p || p.status !== "APPROVED" || !p.approvedAt) return { ok: false, message: "Only approved emails can be sent." };
-  const to = p.client.email;
+  const addresses = splitEmails(p.client.email);
   const url = p.demo ? linkFor(p.demo) : null;
-  if (!to) return { ok: false, message: `${p.client.businessName} has no email address.` };
+  if (!addresses.length) return { ok: false, message: `${p.client.businessName} has no email address.` };
   if (!url || !p.demo?.published) return { ok: false, message: "Upload the demo to the live site first." };
   const uploaded = await db.setting.findUnique({ where: { key: `uploaded:${p.demoId}` } });
   const changed = await db.demoPage.findUnique({ where: { demoId: p.demoId! }, select: { updatedAt: true } });
   if (uploaded && changed && changed.updatedAt.getTime() > Number(uploaded.value)) return { ok: false, message: "The demo changed after it was uploaded. Upload the changes first." };
 
-  const text = composeEmail(p.body, url);
+  const brand = await loadBrand();
   const approvedAt = p.approvedAt;
-  // One send per approval. Serialisable, so two clicks cannot send twice.
-  const record = await db.$transaction(async (tx) => {
-    if (await tx.emailHistory.findFirst({ where: { proposalId: p.id, createdAt: { gte: approvedAt }, status: { in: ["SENDING", "ACCEPTED"] } } })) return "sent";
-    const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    if ((await tx.emailHistory.count({ where: { createdAt: { gte: day }, status: { in: ["SENDING", "ACCEPTED"] } } })) >= DAILY_LIMIT) return "limit";
-    return tx.emailHistory.create({ data: { clientId: p.clientId, proposalId: p.id, sentById: user.id, recipient: to, subject: p.subject, body: text } });
-  }, { isolationLevel: "Serializable" });
-  if (record === "sent") return { ok: false, message: `Already sent to ${to}.` };
-  if (record === "limit") return { ok: false, message: `The limit of ${DAILY_LIMIT} emails in 24 hours is reached.` };
-
-  try {
-    const messageId = await sendMail(to, p.subject, text);
-    await db.emailHistory.update({ where: { id: record.id }, data: { status: "ACCEPTED", messageId } });
+  const sent: string[] = [];
+  const problems: string[] = [];
+  for (const to of addresses) {
+    if (await isUnsubscribed(to)) {
+      problems.push(`${to} has unsubscribed`);
+      continue;
+    }
+    const text = composeText(p.body, url, brand, to, p.client.websiteUrl);
+    // One send per approval and address. Serialisable, so two clicks cannot send twice.
+    const record = await db.$transaction(async (tx) => {
+      if (await tx.emailHistory.findFirst({ where: { proposalId: p.id, recipient: to, createdAt: { gte: approvedAt }, status: { in: ["SENDING", "ACCEPTED"] } } })) return "sent";
+      const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      if ((await tx.emailHistory.count({ where: { createdAt: { gte: day }, status: { in: ["SENDING", "ACCEPTED"] } } })) >= DAILY_LIMIT) return "limit";
+      return tx.emailHistory.create({ data: { clientId: p.clientId, proposalId: p.id, sentById: user.id, recipient: to, subject: p.subject, body: text } });
+    }, { isolationLevel: "Serializable" });
+    if (record === "sent") {
+      problems.push(`already sent to ${to}`);
+      continue;
+    }
+    if (record === "limit") {
+      problems.push(`the limit of ${DAILY_LIMIT} emails in 24 hours is reached`);
+      break;
+    }
+    try {
+      const messageId = await sendMail(to, p.subject, text, { html: composeHtml(p.body, url, brand, to, p.client.websiteUrl), unsubscribe: brand.unsubscribe });
+      await db.emailHistory.update({ where: { id: record.id }, data: { status: "ACCEPTED", messageId } });
+      sent.push(to);
+    } catch (e) {
+      const error = (e as Error).message.slice(0, 500);
+      await db.emailHistory.update({ where: { id: record.id }, data: { status: "FAILED", error } });
+      problems.push(`failed for ${to}: ${error}`);
+    }
+  }
+  if (sent.length) {
     await db.client.updateMany({ where: { id: p.clientId, status: { in: ["NEW", "DEMO_CREATED", "PROPOSAL_READY"] } }, data: { status: "SENT" } });
     await db.activityLog.create({ data: { userId: user.id, clientId: p.clientId, action: "email sent", detail: { name: p.client.businessName } } });
-    return done(`Sent to ${to}.`);
-  } catch (e) {
-    const error = (e as Error).message.slice(0, 500);
-    await db.emailHistory.update({ where: { id: record.id }, data: { status: "FAILED", error } });
-    return done(`Failed for ${to}: ${error}`, false);
   }
+  return done([sent.length && `Sent to ${sent.join(", ")}.`, problems.length && `Not sent: ${problems.join("; ")}.`].filter(Boolean).join(" "), !problems.length);
 }
 
 /** Sends the email to your own mailbox only. Not recorded as a client send. */
 export async function sendTestAction(id: string): Promise<Result> {
   await requireUser();
   if (!mailReady()) return { ok: false, message: "Add RESEND_API_KEY (or the SMTP settings) first." };
-  const p = await db.proposal.findUnique({ where: { id: Id.parse(id) }, include: { demo: true } });
+  const p = await db.proposal.findUnique({ where: { id: Id.parse(id) }, include: { demo: true, client: true } });
   if (!p?.body || !p.demo?.slug) return { ok: false, message: "There is nothing to send yet." };
   try {
-    await sendMail(mailFrom(), `[Test] ${p.subject}`, composeEmail(p.body, linkFor(p.demo) ?? "(no public address yet)"));
+    const brand = await loadBrand();
+    await sendMail(mailFrom(), `[Test] ${p.subject}`, composeText(p.body, linkFor(p.demo), brand, "", p.client.websiteUrl), { html: composeHtml(p.body, linkFor(p.demo), brand, "", p.client.websiteUrl) });
     return { ok: true, message: `Test sent to ${mailFrom()}.` };
   } catch (e) {
     return { ok: false, message: (e as Error).message.slice(0, 300) };
@@ -193,7 +218,7 @@ export async function analyzeAction(address: string): Promise<Result & { url?: s
   await studioUser();
   const url = toUrl(field(500).parse(address));
   if (!url) return { ok: false, message: "Enter the website address first." };
-  const model = (await db.setting.findUnique({ where: { key: "model" } }))?.value ?? process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+  const { model } = await applyClaudeMode(db);
   try {
     const { found, claudeError } = await analyzeSite(url, model);
     const got = [found.email && "email", found.phone && "phone", found.location && "location", found.socialLinks.length && `${found.socialLinks.length} social link(s)`].filter(Boolean);
@@ -210,7 +235,8 @@ const Project = z.object({ clientId: field(40), businessName: field(190), websit
 /** Adds one client with one pending demo, and queues the build if asked. */
 export async function addProjectAction(input: unknown, build: boolean): Promise<Result> {
   const user = await requireUser();
-  if (build && !STUDIO) return { ok: false, message: "Demos are generated on your computer." };
+  if (build && !(await canGenerate())) return { ok: false, message: "Demos are generated on your computer." };
+  if (build) kickOnline();
   const parsed = Project.safeParse(input);
   if (!parsed.success) return { ok: false, message: "One of the boxes is too long." };
   const { clientId, businessName, websiteUrl, email, phone, location, socialLinks, details, prompt } = parsed.data;
@@ -249,56 +275,79 @@ export async function addProjectAction(input: unknown, build: boolean): Promise<
   return done(`${client.businessName} added${build ? " and queued" : ""}. See it under Leads.`);
 }
 
-const Direct = z.object({ demoId: Id, to: z.email("Enter a valid email address."), subject: z.string().trim().min(1, "Enter a subject.").max(190), body: z.string().trim().min(1, "Enter a message.").max(5000), withDemo: z.boolean() });
+const Direct = z.object({ demoId: Id, to: z.array(z.email("Enter a valid email address.")).min(1, "Tick at least one address.").max(10), subject: z.string().trim().min(1, "Enter a subject.").max(190), body: z.string().trim().min(1, "Enter a message.").max(5000), withDemo: z.boolean(), allowRepeat: z.boolean().optional() });
 
-/** Sends the email written on the Demos list, with or without the demo link. */
+/** Sends the email written in the email panel to each ticked address, as separate messages. */
 export async function sendDirectAction(input: unknown): Promise<Result> {
   const user = await requireUser();
   const parsed = Direct.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
   if (!mailReady()) return { ok: false, message: "Add RESEND_API_KEY (or SMTP_PASSWORD) to the .env file first." };
-  const { demoId, subject, body, withDemo } = parsed.data;
-  const to = parsed.data.to.toLowerCase();
+  const { demoId, subject, body, withDemo, allowRepeat } = parsed.data;
   const demo = await db.demo.findUnique({ where: { id: demoId }, include: { client: true, page: { select: { updatedAt: true } } } });
   if (!demo) return { ok: false, message: "That demo no longer exists." };
   const link = withDemo ? shareLink(demo, (await db.setting.findUnique({ where: { key: `uploaded:${demo.id}` } }))?.value) : null;
   if (withDemo && !link) return { ok: false, message: "The demo has no link yet. Upload it to live first, or send without the demo." };
 
-  const text = composeEmail(body, link);
-  // Serialisable, so a double click cannot send the same message twice.
-  const record = await db.$transaction(async (tx) => {
-    const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recent = { createdAt: { gte: day }, status: { in: ["SENDING", "ACCEPTED"] as ("SENDING" | "ACCEPTED")[] } };
-    if (await tx.emailHistory.findFirst({ where: { ...recent, recipient: to, subject, body: text } })) return "sent";
-    if ((await tx.emailHistory.count({ where: recent })) >= DAILY_LIMIT) return "limit";
-    return tx.emailHistory.create({ data: { clientId: demo.clientId, sentById: user.id, recipient: to, subject, body: text } });
-  }, { isolationLevel: "Serializable" });
-  if (record === "sent") return { ok: false, message: `This exact email already went to ${to} today.` };
-  if (record === "limit") return { ok: false, message: `The limit of ${DAILY_LIMIT} emails in 24 hours is reached.` };
-
-  try {
-    const messageId = await sendMail(to, subject, text);
-    await db.emailHistory.update({ where: { id: record.id }, data: { status: "ACCEPTED", messageId } });
-  } catch (e) {
-    const error = (e as Error).message.slice(0, 500);
-    await db.emailHistory.update({ where: { id: record.id }, data: { status: "FAILED", error } });
-    return { ok: false, message: `Not sent: ${error}` };
+  const brand = await loadBrand();
+  const sent: string[] = [];
+  const problems: string[] = [];
+  for (const to of splitEmails(parsed.data.to.join(","))) {
+    if (await isUnsubscribed(to)) {
+      problems.push(`${to} has unsubscribed`);
+      continue;
+    }
+    const text = composeText(body, link, brand, to, demo.client.websiteUrl ?? demo.originalUrl);
+    // Serialisable, so a double click cannot send the same message twice.
+    const record = await db.$transaction(async (tx) => {
+      const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const recent = { createdAt: { gte: day }, status: { in: ["SENDING", "ACCEPTED"] as ("SENDING" | "ACCEPTED")[] } };
+      // Testing only: the box on the email panel skips the identical-email check. The daily limit below still applies.
+      if (!allowRepeat && (await tx.emailHistory.findFirst({ where: { ...recent, recipient: to, subject, body: text } }))) return "sent";
+      if ((await tx.emailHistory.count({ where: recent })) >= DAILY_LIMIT) return "limit";
+      return tx.emailHistory.create({ data: { clientId: demo.clientId, sentById: user.id, recipient: to, subject, body: text } });
+    }, { isolationLevel: "Serializable" });
+    if (record === "sent") {
+      problems.push(`this exact email already went to ${to} today (tick "Testing: allow sending this same email again" to send it anyway)`);
+      continue;
+    }
+    if (record === "limit") {
+      problems.push(`the limit of ${DAILY_LIMIT} emails in 24 hours is reached`);
+      break;
+    }
+    try {
+      const messageId = await sendMail(to, subject, text, { html: composeHtml(body, link, brand, to, demo.client.websiteUrl ?? demo.originalUrl), unsubscribe: brand.unsubscribe });
+      await db.emailHistory.update({ where: { id: record.id }, data: { status: "ACCEPTED", messageId } });
+      sent.push(to);
+    } catch (e) {
+      const error = (e as Error).message.slice(0, 500);
+      await db.emailHistory.update({ where: { id: record.id }, data: { status: "FAILED", error } });
+      problems.push(`failed for ${to}: ${error}`);
+    }
   }
-  if (!demo.client.email) await db.client.update({ where: { id: demo.clientId }, data: { email: to } });
-  await db.client.updateMany({ where: { id: demo.clientId, status: { in: ["NEW", "DEMO_CREATED", "PROPOSAL_READY"] } }, data: { status: "SENT" } });
-  await db.activityLog.create({ data: { userId: user.id, clientId: demo.clientId, action: "email sent", detail: { name: demo.client.businessName } } });
-  revalidatePath("/leads");
-  return { ok: true, message: `Sent to ${to}.` };
+  if (sent.length) {
+    if (!demo.client.email) await db.client.update({ where: { id: demo.clientId }, data: { email: joinEmails(sent) } });
+    await db.client.updateMany({ where: { id: demo.clientId, status: { in: ["NEW", "DEMO_CREATED", "PROPOSAL_READY"] } }, data: { status: "SENT" } });
+    await db.activityLog.create({ data: { userId: user.id, clientId: demo.clientId, action: "email sent", detail: { name: demo.client.businessName } } });
+    revalidatePath("/leads");
+  }
+  const at = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return {
+    ok: !problems.length,
+    message: [sent.length && `Sent: the mail server accepted the email to ${sent.join(", ")} at ${at}.`, problems.length && `Not sent: ${problems.join("; ")}.`].filter(Boolean).join(" "),
+  };
 }
 
-/** Keeps a corrected email address on the client without sending anything. */
-export async function saveEmailAction(demoId: string, email: string): Promise<Result> {
+/** Saves a lead's list of addresses; an empty list removes them all. */
+export async function saveEmailsAction(demoId: string, emails: string[]): Promise<Result> {
   await requireUser();
-  const to = z.email().safeParse(email.trim().toLowerCase());
-  if (!to.success) return { ok: false, message: "Enter a valid email address." };
+  const value = z.array(z.string().max(200)).max(20).parse(emails).join(",");
+  const problem = emailProblem(value);
+  if (problem) return { ok: false, message: problem };
   const demo = await db.demo.findUnique({ where: { id: Id.parse(demoId) }, select: { clientId: true } });
-  if (!demo) return { ok: false, message: "That demo no longer exists." };
-  await db.client.update({ where: { id: demo.clientId }, data: { email: to.data } });
+  if (!demo) return { ok: false, message: "That lead no longer exists." };
+  await db.client.update({ where: { id: demo.clientId }, data: { email: joinEmails([value]) || null } });
   revalidatePath("/leads");
-  return { ok: true, message: "Email address saved." };
+  revalidatePath("/workflow");
+  return { ok: true, message: "Addresses saved." };
 }

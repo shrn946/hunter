@@ -44,7 +44,7 @@ export function AddProject({ start, templates, studio }: { start?: Start; templa
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <label className={label}>Business name<input name="businessName" required maxLength={190} value={form.businessName} onChange={(e) => set("businessName")(e.target.value)} className="field mt-1 font-normal" /></label>
-        <label className={label}>Email (for the proposal)<input name="email" type="email" maxLength={190} value={form.email} onChange={(e) => set("email")(e.target.value)} className="field mt-1 font-normal" /></label>
+        <label className={label}>Email (for the proposal)<input name="email" type="text" maxLength={190} value={form.email} onChange={(e) => set("email")(e.target.value)} className="field mt-1 font-normal" /></label>
         <label className={label}>Phone<input name="phone" maxLength={60} value={form.phone} onChange={(e) => set("phone")(e.target.value)} className="field mt-1 font-normal" /></label>
         <label className={label}>Location<input name="location" maxLength={190} value={form.location} onChange={(e) => set("location")(e.target.value)} className="field mt-1 font-normal" /></label>
       </div>

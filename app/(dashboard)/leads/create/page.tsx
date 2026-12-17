@@ -14,8 +14,11 @@ import { checkRows } from "@/lib/import";
 import type { Template } from "@/lib/editor-actions";
 import { liveBase, sharedDb } from "@/lib/live";
 import { mailReady } from "@/lib/mailer";
-import { STUDIO } from "@/lib/mode";
-import { composeEmail, publicDemoUrl } from "@/lib/outreach";
+import { canGenerate, kickOnline } from "@/lib/online";
+import { loadBrand } from "@/lib/brand";
+import { composeText } from "@/lib/email-design";
+import { splitEmails } from "@/lib/emails";
+import { publicDemoUrl } from "@/lib/outreach";
 
 export const metadata: Metadata = { title: "Create lead" };
 
@@ -31,7 +34,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
     db.demo.findMany({
       where: { slug: { not: null } },
       include: {
-        client: { select: { businessName: true, email: true, phone: true } },
+        client: { select: { businessName: true, email: true, phone: true, websiteUrl: true } },
         page: { select: { updatedAt: true } },
         proposals: { orderBy: { createdAt: "asc" }, take: 1, include: { emails: { orderBy: { createdAt: "desc" }, take: 1 } } },
       },
@@ -58,6 +61,9 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
   /** The address a client can open: this app when hosted, or the live copy once uploaded. */
   const linkFor = (d: (typeof demos)[number]) => publicDemoUrl(d.slug!) ?? (liveBase() && d.demoUrl?.startsWith(`${liveBase()}/d/`) ? d.demoUrl : null);
 
+  const generate = await canGenerate();
+  if (generate) kickOnline();
+  const brand = await loadBrand();
   const mails: Mail[] = demos.filter((d) => d.page).map((d) => {
     const p = d.proposals[0];
     const last = p?.emails[0];
@@ -68,7 +74,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
       demoId: d.id, business: d.client.businessName, to: d.client.email,
       id: p?.id ?? null, status: p?.status ?? "", subject: p?.subject ?? "", body: p?.body ?? "",
       error: p?.status === "FAILED" ? p.error : stage === "Failed" ? (current?.error ?? null) : null,
-      preview: p?.body ? composeEmail(p.body, linkFor(d) ?? "(demo link: added when you approve)") : "",
+      preview: p?.body ? composeText(p.body, linkFor(d) ?? "(demo link: added when you approve)", brand, splitEmails(d.client.email)[0], d.client.websiteUrl) : "",
       stage,
     };
   });
@@ -84,7 +90,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
       sent: last?.status === "ACCEPTED" ? last.createdAt.toISOString().slice(0, 10) : null,
       sending: last?.status === "SENDING",
       sendError: last?.status === "FAILED" ? last.error : null,
-      footer: composeEmail("", link),
+      footer: composeText("", link, brand),
     };
   }).reverse();
 
@@ -111,7 +117,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
           ))}
         </dl>
         <p className={`mb-6 text-sm font-semibold ${workerOn ? "text-ink" : "text-amber-700"}`}>
-          {workerOn ? "Claude worker: running." : STUDIO
+          {workerOn ? "Claude worker: running." : generate
             ? "Claude worker: not running. Demos and proposals wait until it starts: restart npm run dev, or run npm run worker."
             : "Your computer is not running Claude. New proposals wait until you start npm run dev there."}
         </p>
@@ -124,10 +130,10 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
           ))}
         </nav>
 
-        {tab === "projects" && <Projects projects={projects} studio={STUDIO} paused={paused} mailReady={mailReady()} />}
+        {tab === "projects" && <Projects projects={projects} studio={generate} paused={paused} mailReady={mailReady()} />}
         {tab === "import" && (
           <div className="grid gap-8">
-            <AddProject studio={STUDIO} templates={templates} start={client ? { clientId: client.id, businessName: client.businessName, websiteUrl: client.websiteUrl ?? "", email: client.email ?? "" } : undefined} />
+            <AddProject studio={generate} templates={templates} start={client ? { clientId: client.id, businessName: client.businessName, websiteUrl: client.websiteUrl ?? "", email: client.email ?? "" } : undefined} />
             <details>
               <summary className="cursor-pointer text-sm font-semibold text-brand">Import many from an Excel or CSV file</summary>
               <div className="mt-4"><Upload /></div>
@@ -136,7 +142,7 @@ export default async function CreateDemoPage({ searchParams }: { searchParams: P
         )}
         {tab === "websites" && <Review rows={await checkRows(db, rows.map(({ createdAt: _, ...r }) => r))} />}
         {tab === "demos" && (
-          <Generation studio={STUDIO} paused={paused} templates={templates} model={model} sites={demos.map((d) => ({
+          <Generation studio={generate} paused={paused} templates={templates} model={model} sites={demos.map((d) => ({
             email: d.client.email ?? "", prompt: d.buildPrompt ?? "", details: d.siteDetails ?? "", upload: uploadState(d), link: linkFor(d),
             id: d.id, business: d.client.businessName, url: d.originalUrl, slug: d.slug!, status: d.buildStatus, error: d.buildError,
             published: d.published, built: !!d.page, version: d.page?.updatedAt.getTime() ?? 0, proposal: d.proposals[0]?.id ?? null,

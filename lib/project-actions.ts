@@ -9,7 +9,9 @@ import { db } from "@/lib/db";
 import { newSlug } from "@/lib/import";
 import { uploadDemo } from "@/lib/live";
 import { mailReady } from "@/lib/mailer";
-import { STUDIO } from "@/lib/mode";
+import { applyClaudeMode } from "@/lib/claude-mode";
+import { EmailList, joinEmails, splitEmails } from "@/lib/emails";
+import { canGenerate, kickOnline } from "@/lib/online";
 import { publicDemoUrl, setPublished } from "@/lib/outreach";
 import { deleteClient, saveClient } from "@/lib/records";
 import { saveProposalAction, sendAction, type Result } from "@/lib/studio-actions";
@@ -33,8 +35,9 @@ async function queue(ids: string[]) {
 
 export async function autoStartAction(ids: string[]): Promise<Result> {
   await requireUser();
-  if (!STUDIO) return { ok: false, message: "Demos are generated on your computer." };
+  if (!(await canGenerate())) return { ok: false, message: "Demos are generated on your computer." };
   const count = await queue(z.array(Id).min(1).max(100).parse(ids));
+  kickOnline();
   return done(`${count} started.`, count > 0);
 }
 
@@ -44,7 +47,7 @@ export async function autoStartAction(ids: string[]): Promise<Result> {
  */
 export async function startProjectsAction(text: string, withDemo: boolean): Promise<Result> {
   const user = await requireUser();
-  if (!STUDIO) return { ok: false, message: "Websites are read on your computer." };
+  if (!(await canGenerate())) return { ok: false, message: "Websites are read on your computer." };
   const words = z.string().max(5000).parse(text).split(/[\s,]+/).filter(Boolean);
   if (!words.length) return { ok: false, message: "Paste a website link first." };
   if (words.length > 20) return { ok: false, message: "Add up to 20 websites at a time." };
@@ -78,9 +81,11 @@ export async function startProjectsAction(text: string, withDemo: boolean): Prom
   }
 
   let count = 0;
-  if (withDemo) count = ids.length ? await queue(ids) : 0;
-  else {
-    const model = (await db.setting.findUnique({ where: { key: "model" } }))?.value ?? process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+  if (withDemo) {
+    count = ids.length ? await queue(ids) : 0;
+    kickOnline();
+  } else {
+    const { model } = await applyClaudeMode(db);
     for (const id of ids) {
       try {
         await readProject(db, id, model);
@@ -94,17 +99,17 @@ export async function startProjectsAction(text: string, withDemo: boolean): Prom
   return done(`${count} ${withDemo ? "added, demo started" : "added with the details from the website"}.${notes}`, count > 0 && !skipped.length);
 }
 
-const Review = z.object({ id: Id, to: z.email("Enter a valid email address."), subject: z.string().trim().min(1, "Enter a subject.").max(190), body: z.string().trim().min(1, "Enter a message.").max(5000) });
+const Review = z.object({ id: Id, to: EmailList.refine((v) => !!v, "Enter a valid email address."), subject: z.string().trim().min(1, "Enter a subject.").max(190), body: z.string().trim().min(1, "Enter a message.").max(5000) });
 
 /** Keeps your changes without sending anything. */
 export async function saveReviewAction(input: unknown): Promise<Result> {
   await requireUser();
-  const data = Review.extend({ to: z.union([z.literal(""), z.email("Enter a valid email address.")]) }).safeParse(input);
+  const data = Review.extend({ to: EmailList }).safeParse(input);
   if (!data.success) return { ok: false, message: data.error.issues[0].message };
   const { id, to, subject, body } = data.data;
   const p = await db.proposal.findUnique({ where: { id }, select: { clientId: true } });
   if (!p) return { ok: false, message: "That proposal no longer exists." };
-  if (to) await db.client.update({ where: { id: p.clientId }, data: { email: to.toLowerCase() } });
+  if (to) await db.client.update({ where: { id: p.clientId }, data: { email: to } });
   const saved = await saveProposalAction(id, subject, body);
   return saved.ok ? done("Saved.") : saved;
 }
@@ -116,7 +121,7 @@ export async function reviewSendAction(input: unknown): Promise<Result> {
   if (!data.success) return { ok: false, message: data.error.issues[0].message };
   if (!mailReady()) return { ok: false, message: "Add RESEND_API_KEY (or SMTP_PASSWORD) to the .env file first." };
   const { id, subject, body } = data.data;
-  const to = data.data.to.toLowerCase();
+  const to = data.data.to;
   const p = await db.proposal.findUnique({ where: { id }, include: { client: true, emails: { where: { status: { in: ["SENDING", "ACCEPTED"] } }, take: 1 } } });
   if (!p?.demoId) return { ok: false, message: "That proposal no longer exists." };
   if (p.emails.length) return { ok: false, message: `Already sent to ${p.emails[0].recipient}.` };

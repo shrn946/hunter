@@ -8,16 +8,6 @@ export function publicDemoUrl(slug: string) {
   return base?.startsWith("https://") ? `${base}/d/${slug}` : null;
 }
 
-/** Exactly what is sent: the written text plus the demo link, which is never left to the model. */
-export function composeEmail(body: string, demoUrl: string | null) {
-  const rest = [
-    demoUrl ? `Here is the new design: ${demoUrl}` : "",
-    `Best regards,\n${process.env.MAIL_FROM_NAME || "Nyxens"}`,
-    "If you would rather not hear from me again, just reply and say so.",
-  ];
-  return [body.trim(), ...rest.filter(Boolean)].join("\n\n");
-}
-
 type Shareable = { slug: string | null; demoUrl: string | null; published: boolean; page: { updatedAt: Date } | null };
 
 /** The demo link that can go into an email today, or null. `uploaded` is the page time recorded at upload. */

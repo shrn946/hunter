@@ -77,9 +77,60 @@ model Client {
   proposals     Proposal[]
   emails        EmailHistory[]
   activity      ActivityLog[]
+  analyses      SiteAnalysis[]
 
   @@index([status])
   @@index([businessName])
+}
+
+enum AnalysisStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum AnalysisSource {
+  SINGLE
+  BATCH
+}
+
+/// One website looked at in a browser: contact details, social links, technology, design, speed and search problems.
+model SiteAnalysis {
+  id            String         @id @default(cuid())
+  websiteUrl    String         @db.VarChar(500)
+  host          String         @db.VarChar(190)
+  source        AnalysisSource @default(SINGLE)
+  batchId       String?        @db.VarChar(64)
+  status        AnalysisStatus @default(QUEUED)
+  /// What the worker is doing right now, for the progress column.
+  step          String?        @db.VarChar(190)
+  withAi        Boolean        @default(true)
+  clientId      String?
+  client        Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  businessName  String?        @db.VarChar(190)
+  emails        Json?
+  phones        Json?
+  socialLinks   Json?
+  contactPages  Json?
+  techStack     Json?
+  design        Json?
+  performance   Json?
+  seo           Json?
+  opportunities Json?
+  summary       String?        @db.Text
+  usedTinyfish  Boolean        @default(false)
+  appliedToLead String?        @db.VarChar(190)
+  error         String?        @db.Text
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status, createdAt])
+  @@index([batchId])
+  @@index([clientId])
+  @@index([host])
 }
 
 model Demo {
