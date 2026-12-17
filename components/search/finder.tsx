@@ -14,7 +14,7 @@ const OTHER = "other";
 
 export type Past = { id: string; label: string; count: number; at: string };
 
-export function Finder({ countries, startStates, history }: { countries: Country[]; startStates: string[]; history: Past[] }) {
+export function Finder({ countries, startStates, history, local }: { local: boolean; countries: Country[]; startStates: string[]; history: Past[] }) {
   const search = useRun();
   const add = useRun();
   const [form, setForm] = useState({ category: "", other: "", country: "AU", state: "", city: "", area: "", amount: 5 as 5 | 20 | 40 | 60, maps: true, web: true, add: true });
@@ -102,7 +102,7 @@ export function Finder({ countries, startStates, history }: { countries: Country
           <label className="mr-4 inline-flex items-center gap-1.5 py-3"><input type="checkbox" checked={form.maps} onChange={(e) => set({ maps: e.target.checked })} />Google Maps (SerpApi)</label>
           <label className="inline-flex items-center gap-1.5 py-3"><input type="checkbox" checked={form.web} onChange={(e) => set({ web: e.target.checked })} />Web (TinyFish)</label>
         </fieldset>
-        <label className="inline-flex items-center gap-1.5 py-3 text-sm font-semibold text-ink"><input type="checkbox" checked={form.add} onChange={(e) => set({ add: e.target.checked })} />Add new ones to Clients automatically</label>
+        <label className="inline-flex items-center gap-1.5 py-3 text-sm font-semibold text-ink"><input type="checkbox" checked={form.add} onChange={(e) => set({ add: e.target.checked })} />Add new ones to {local ? "Clients" : "Leads"} automatically</label>
         <button className="btn" disabled={search.pending}>{search.pending ? "Searching..." : "Search"}</button>
       </form>
       {history.length > 0 && (
@@ -123,8 +123,8 @@ export function Finder({ countries, startStates, history }: { countries: Country
       {results.length > 0 && (
         <>
           <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-4 border-t-4 border-accent bg-white px-4 py-3">
-            <button className="btn" disabled={add.pending || !pick.selected.length} onClick={addPicked}>{add.pending ? "Adding..." : `Add ${pick.selected.length || ""} to Clients`}</button>
-            <Link href="/workflow" className="text-sm font-semibold text-brand underline">Open Clients</Link>
+            <button className="btn" disabled={add.pending || !pick.selected.length} onClick={addPicked}>{add.pending ? "Adding..." : `Add ${pick.selected.length || ""} to ${local ? "Clients" : "Leads"}`}</button>
+            <Link href={local ? "/workflow" : "/leads"} className="text-sm font-semibold text-brand underline">Open {local ? "Clients" : "Leads"}</Link>
             <span className="ml-auto text-sm font-semibold text-ink">{results.length} records, {results.filter((r) => r.have).length} already in your list</span>
           </div>
           <div className="overflow-x-auto border-t-4 border-brand bg-white">

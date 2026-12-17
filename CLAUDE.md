@@ -20,13 +20,14 @@ Finds and follows up leads: add a business from its website, optionally build a 
 - `STUDIO_TOOLS="1"` (local only) enables reading websites and generating demos. The hosted site shows "Local Machine Required" there.
 - `/leads` lists leads and has the email panel (with or without demo, message and subject options). `/leads/create` adds clients, with a "Create a demo too" switch, and deletes leads. Old `/demos` addresses redirect.
 - A lead is a client plus a demo record, even when no demo page is built (`buildStatus` NONE).
+- API keys are added in Settings, on this computer or the live site, and kept encrypted with `AUTH_SECRET` in the database (`lib/keys.ts`), so both must use the same secret. "Use the Claude API" off: this computer uses the Claude CLI only and the live site cannot write emails or build demos. Website analysis never calls Claude; TinyFish and SerpApi work either way.
 - Sending uses SMTP from `.env`, at most 20 emails in 24 hours.
 - Deploy: zip `app components lib prisma public scripts package.json package-lock.json tsconfig.json next.config.mjs postcss.config.mjs proxy.ts instrumentation.ts`, upload, start a Node 22 build. Keep the config `.mjs` and webpack (old glibc on the server).
 
 ## Status (2026-12-17)
 
 - studio.nyxens.com has everything up to Website Analysis (analyses run only locally; the live site views them). The one-page Lead Finder at `/workflow` is local only so far, not deployed.
-- GitHub (https://github.com/shrn946/hunter, branch main) has the code and migrations up to item 37. Saved data, `raw/` and keys are never pushed.
+- GitHub (https://github.com/shrn946/hunter, branch main) has the code and migrations up to item 39. Saved data, `raw/` and keys are never pushed.
 - Sending goes through Resend (sender info@nyxens.com). The Resend DNS records exist; a test email arrives, but outreach emails sent from the Leads table did not reach Gmail (all accepted by Resend). Check the message status in Resend (Emails list). The current key is send-only, so the app cannot read delivery status.
 - Not built: follow-up reminders, reply tracking, a simpler menu and smaller header.
 
@@ -72,3 +73,4 @@ All on 2026-12-14, oldest first. Add a line here after each change.
 36. 2026-12-17: items up to 35 deployed to Hostinger (no new migration; the cron job and the API key are not set there). Then, local only: the popups have "No service: main email", which brings back the email they opened with, and analysis also writes a general main email.
 37. 2026-12-17: every client email carries "Your website: <address>", and the email and schedule popups show the client's website. Not deployed.
 38. 2026-12-17: all code and database migrations pushed to GitHub. No new migration; the live database is up to date.
+39. 2026-12-17: keys moved to the database (encrypted) and the three local keys and saved searches copied there; Search works on the live site and is in its menu; the Claude switch now rules as above; analysis no longer asks Claude. Not deployed.

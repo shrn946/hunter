@@ -15,10 +15,9 @@ export type Result = { ok: boolean; message: string };
 const MAX_BATCH = 300;
 const Ids = z.array(z.string().min(1).max(40)).min(1).max(500);
 
-/** Queues websites for the worker on this computer. Nothing is opened here: the browser runs in the worker. */
-async function queue(urls: string[], source: "SINGLE" | "BATCH", withAi: boolean, clientId?: string): Promise<Result> {
+/** Queues websites: the worker reads them on your computer, the live site reads them itself. */
+async function queue(urls: string[], source: "SINGLE" | "BATCH", clientId?: string): Promise<Result> {
   const user = await requireUser();
-  if (!(await canGenerate())) return { ok: false, message: "Local Machine Required: websites are analysed on your own computer. You can still view and export the results here." };
 
   let invalid = 0;
   const wanted = new Map<string, string>();
@@ -45,23 +44,23 @@ async function queue(urls: string[], source: "SINGLE" | "BATCH", withAi: boolean
   if (!fresh.length) return { ok: false, message: "Those websites are already waiting to be analysed." };
   await db.siteAnalysis.createMany({
     data: fresh.map(([key, url]) => ({
-      websiteUrl: url.slice(0, 500), host: new URL(url).hostname.replace(/^www\./, "").slice(0, 190), source, batchId, withAi, clientId: clientId ?? byKey.get(key) ?? null,
+      websiteUrl: url.slice(0, 500), host: new URL(url).hostname.replace(/^www\./, "").slice(0, 190), source, batchId, withAi: false, clientId: clientId ?? byKey.get(key) ?? null,
     })),
   });
   await db.activityLog.create({ data: { userId: user.id, clientId: clientId ?? null, action: "analysis queued", detail: { websites: fresh.length, source } } });
   revalidatePath("/analysis");
   kickOnline();
   const notes = [invalid && `${invalid} not valid`, wanted.size - fresh.length && `${wanted.size - fresh.length} already waiting`].filter(Boolean);
-  return { ok: true, message: `Queued ${fresh.length} website${fresh.length > 1 ? "s" : ""}.${notes.length ? ` Skipped: ${notes.join(", ")}.` : ""} The worker opens them one after another; the table updates as it goes.` };
+  return { ok: true, message: `Queued ${fresh.length} website${fresh.length > 1 ? "s" : ""}.${notes.length ? ` Skipped: ${notes.join(", ")}.` : ""} They are read one after another; the table updates as it goes.` };
 }
 
-export async function analyzeSingleAction(address: string, withAi: boolean): Promise<Result> {
-  return queue([String(address ?? "").slice(0, 600)], "SINGLE", !!withAi);
+export async function analyzeSingleAction(address: string): Promise<Result> {
+  return queue([String(address ?? "").slice(0, 600)], "SINGLE");
 }
 
-export async function analyzeBatchAction(addresses: string[], withAi: boolean): Promise<Result> {
+export async function analyzeBatchAction(addresses: string[]): Promise<Result> {
   if (!Array.isArray(addresses)) return { ok: false, message: "No websites to analyse." };
-  return queue(addresses.map((a) => String(a).slice(0, 600)), "BATCH", !!withAi);
+  return queue(addresses.map((a) => String(a).slice(0, 600)), "BATCH");
 }
 
 /** The Leads table's button: analyse a lead's website, save the result against it, then write its email. */
@@ -70,8 +69,8 @@ export async function analyzeLeadAction(clientId: string): Promise<Result> {
   const client = await db.client.findUnique({ where: { id: z.string().min(1).max(40).parse(clientId) }, select: { id: true, websiteUrl: true, demos: { orderBy: { createdAt: "asc" }, select: { id: true, slug: true } } } });
   if (!client?.websiteUrl) return { ok: false, message: "This lead has no website to analyse." };
   const demo = client.demos.find((d) => d.slug) ?? client.demos[0];
-  if (!demo) return queue([client.websiteUrl], "SINGLE", true, client.id);
-  if (!(await canGenerate())) return { ok: false, message: "Local Machine Required: websites are analysed on your own computer." };
+  // Writing the email needs Claude; without it the website is still analysed.
+  if (!demo || !(await canGenerate())) return queue([client.websiteUrl], "SINGLE", client.id);
   const value = JSON.stringify({ demo: false, fresh: true, userId: user.id, at: new Date().toISOString() } satisfies Flow);
   await db.setting.upsert({ where: { key: flowKey(demo.id) }, create: { key: flowKey(demo.id), value }, update: { value } });
   await db.activityLog.create({ data: { userId: user.id, clientId: client.id, action: "proposals requested", detail: { businesses: 1 } } });
@@ -82,7 +81,6 @@ export async function analyzeLeadAction(clientId: string): Promise<Result> {
 
 export async function retryAnalysisAction(ids: string[]): Promise<Result> {
   await requireUser();
-  if (!(await canGenerate())) return { ok: false, message: "Local Machine Required." };
   const parsed = Ids.safeParse(ids);
   if (!parsed.success) return { ok: false, message: "Select at least one website." };
   const { count } = await db.siteAnalysis.updateMany({ where: { id: { in: parsed.data }, status: { in: ["DONE", "FAILED"] } }, data: { status: "QUEUED", step: null, error: null, finishedAt: null } });

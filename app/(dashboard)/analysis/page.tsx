@@ -1,4 +1,5 @@
-import { getKey } from "@/lib/keys";
+import { getKey, loadKeys } from "@/lib/keys";
+import { STUDIO } from "@/lib/mode";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BatchUpload, SingleForm } from "@/components/analysis/forms";
@@ -8,7 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { pick, resultsWhere } from "@/lib/analysis-filter";
 import { view } from "@/lib/analysis-data";
 import { db } from "@/lib/db";
-import { canGenerate, kickOnline } from "@/lib/online";
+import { kickOnline } from "@/lib/online";
 
 export const metadata: Metadata = { title: "Website Analysis" };
 
@@ -16,8 +17,8 @@ const TABS = [["batch", "Batch Analysis"], ["single", "Individual Analysis"], ["
 const STATUSES = ["QUEUED", "RUNNING", "DONE", "FAILED"] as const;
 export default async function AnalysisPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireUser();
-  const generate = await canGenerate();
-  if (generate) kickOnline();
+  await loadKeys(db);
+  kickOnline();
   const params = await searchParams;
   const tab = TABS.find(([key]) => key === params.tab)?.[0] ?? "batch";
   const include = { client: { select: { businessName: true } } } as const;
@@ -57,10 +58,9 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
             </div>
           ))}
         </dl>
-        <p className={`mb-6 text-sm font-semibold ${workerOn || !waiting ? "text-ink" : "text-amber-700"}`}>
-          {generate
-            ? `${workerOn ? "Worker: running." : "Worker: not running. Websites wait until it starts: restart npm run dev, or run npm run worker."} ${tinyfish ? "TinyFish: connected." : "TinyFish: no key set (TINYFISH_API_KEY), so only the browser is used."}`
-            : waiting ? "These websites are analysed by your computer: they finish when npm run dev is running there." : "Websites are analysed on your own computer. You can view and export results here."}
+        <p className={`mb-6 text-sm font-semibold ${!STUDIO || workerOn || !waiting ? "text-ink" : "text-amber-700"}`}>
+          {STUDIO ? (workerOn ? "Worker: running. " : "Worker: not running. Websites wait until it starts: restart npm run dev, or run npm run worker. ") : "Websites are analysed one after another. "}
+          {tinyfish ? "TinyFish: connected." : "TinyFish: no key, so only downloaded pages are read. Add it in Settings."}
         </p>
         <nav aria-label="Analysis" className="mb-6 flex gap-1 overflow-x-auto border-b border-slate2/30">
           {TABS.map(([key, label]) => (
@@ -73,22 +73,22 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
 
         {tab === "batch" && (
           <div className="grid gap-8">
-            <BatchUpload studio={generate} />
+            <BatchUpload studio />
             {rows.length > 0 && (
               <div>
                 <h2 className="mb-3 text-2xl font-bold tracking-wide text-ink">Latest batch</h2>
-                <AnalysisTable rows={rows} studio={generate} />
+                <AnalysisTable rows={rows} studio />
               </div>
             )}
           </div>
         )}
         {tab === "single" && (
           <div className="grid gap-8">
-            <SingleForm studio={generate} />
+            <SingleForm studio />
             {rows.length > 0 && (
               <div>
                 <h2 className="mb-3 text-2xl font-bold tracking-wide text-ink">Recent</h2>
-                <AnalysisTable rows={rows} studio={generate} selectable={false} />
+                <AnalysisTable rows={rows} studio selectable={false} />
               </div>
             )}
           </div>
@@ -115,7 +115,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
                 <p className="text-sm">Export {filtered ? "these" : "all"}: <a href={exportHref("xlsx")} className="font-semibold text-brand underline">Excel (.xlsx)</a> · <a href={exportHref("csv")} className="font-semibold text-brand underline">CSV</a></p>
               )}
             </div>
-            {rows.length === 0 ? <EmptyState title="No analyses found" text={filtered ? "Try a different search or filter." : "Start one under Batch Analysis or Individual Analysis."} /> : <AnalysisTable rows={rows} studio={generate} />}
+            {rows.length === 0 ? <EmptyState title="No analyses found" text={filtered ? "Try a different search or filter." : "Start one under Batch Analysis or Individual Analysis."} /> : <AnalysisTable rows={rows} studio />}
           </>
         )}
       </Section>

@@ -27,7 +27,7 @@ async function advance(db: PrismaClient, demoId: string, flow: Flow) {
   // "Analyze" opens the website again; a demo build reuses what was already read.
   const old = !!analysis && analysis.createdAt < since && (analysis.status === "FAILED" || (!!flow.fresh && analysis.status === "DONE"));
   if (!analysis || old) {
-    await db.siteAnalysis.create({ data: { websiteUrl: url, host: new URL(url).hostname.replace(/^www\./, "").slice(0, 190), clientId: demo.clientId, withAi: true } });
+    await db.siteAnalysis.create({ data: { websiteUrl: url, host: new URL(url).hostname.replace(/^www\./, "").slice(0, 190), clientId: demo.clientId, withAi: false } });
     return;
   }
   if (analysis.status === "QUEUED" || analysis.status === "RUNNING") return;

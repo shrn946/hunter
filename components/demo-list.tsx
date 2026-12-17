@@ -98,14 +98,14 @@ export function DemoList({ rows, studio, write, reminder, brand }: { brand: Bran
                       </IconButton>
                     )}
                     {!studio && r.generated && !r.built && !(r.status in WAITING) && (
-                      <button type="button" disabled title="Local Machine Required: demos are generated on your own computer." aria-label="Local Machine Required" className="inline-flex size-9 cursor-not-allowed items-center justify-center border border-dashed border-slate2 bg-mist text-slate2">
+                      <button type="button" disabled title="To build demos here, switch on the Claude API in Settings. Or build them on your computer." aria-label="Claude API is off" className="inline-flex size-9 cursor-not-allowed items-center justify-center border border-dashed border-slate2 bg-mist text-slate2">
                         <LockIcon />
                       </button>
                     )}
                     {r.built && r.generated && !r.link && (
                       <IconButton label="Upload to live" disabled={pending} onClick={() => confirm(`Upload ${r.business} to the live site? Anyone with the link can then see it.`) && run(() => uploadAction([r.id]))}><UploadIcon /></IconButton>
                     )}
-                    {studio && r.website && <IconButton label="Analyze website" disabled={pending} onClick={() => run(() => analyzeLeadAction(r.clientId))}><AnalyzeIcon /></IconButton>}
+                    {r.website && <IconButton label="Analyze website" disabled={pending} onClick={() => run(() => analyzeLeadAction(r.clientId))}><AnalyzeIcon /></IconButton>}
                     <IconButton label="Write email" active={open === r.id} onClick={() => setOpen(open === r.id ? undefined : r.id)}><MailIcon /></IconButton>
                     <IconButton label="Schedule email" onClick={() => setTiming(r.id)}><ClockIcon /></IconButton>
                   </div>

@@ -13,6 +13,8 @@ import { STUDIO } from "@/lib/mode";
 import { appendLeads, readSource, saveSource, type SourceRow } from "@/lib/source-file";
 import { searchLeads, type Candidate } from "@/lib/lead-search";
 import { savedSearches, saveSearch } from "@/lib/search-history";
+import { loadKeys } from "@/lib/keys";
+import { parseRows } from "@/lib/import-parse";
 import { uploadDemo } from "@/lib/live";
 import { STOPPED } from "@/lib/demo-options";
 import { toUrl, urlKey } from "@/lib/urls";
@@ -177,11 +179,16 @@ async function addNew(userId: string, leads: { name: string; website: string; ph
   const have = await knownLeads();
   const fresh = leads.map((l) => ({ ...l, name: l.name.trim().slice(0, 190), website: toUrl(l.website) || "", phone: l.phone.slice(0, 60), address: l.address.slice(0, 190) })).filter((l) => l.name && !have(l.name, l.website, l.phone));
   if (!fresh.length) return 0;
-  const before = new Set(readSource().rows.map((r) => r.key));
-  appendLeads(fresh);
-  await ensureDemos(readSource().rows.filter((r) => !before.has(r.key)));
+  // On this computer they also go into a spreadsheet in raw/, so Clients lists them. The live site has no files.
+  if (STUDIO) appendLeads(fresh);
+  const rows = parseRows([["Name", "Phone", "Domain", "Address"], ...fresh.map((l) => [l.name, l.phone, l.website, l.address])]).map((row): SourceRow => {
+    const url = toUrl(row.websiteUrl);
+    return { ...row, url, key: leadKey(row.businessName, url, row.phone), from: ["search"] };
+  });
+  await ensureDemos(rows);
   await db.activityLog.create({ data: { userId, action: "leads added from search", detail: { businesses: fresh.length } } });
   revalidatePath("/workflow");
+  revalidatePath("/leads");
   return fresh.length;
 }
 
@@ -193,23 +200,22 @@ const withHave = async (results: Candidate[]) => {
 /** Looks for new businesses and saves the search. With `add`, the new ones go straight into the list. */
 export async function findLeadsAction(input: unknown): Promise<Result & { results: Found[] }> {
   const user = await requireUser();
-  if (!STUDIO) return { ...local, results: [] };
   const parsed = Query.safeParse(input);
   if (!parsed.success || !(parsed.data.maps || parsed.data.web)) return { ok: false, message: "Say what to look for, and pick at least one source.", results: [] };
   const { what, where, amount, add, ...use } = parsed.data;
+  await loadKeys(db);
   const { results, notes } = await searchLeads(what, where, amount, use);
-  if (results.length) saveSearch(what, where, results);
+  if (results.length) await saveSearch(db, what, where, results);
   const added = add ? await addNew(user.id, results) : 0;
   revalidatePath("/search");
-  const message = [`${results.length} businesses found.`, add && `${added} new added to Clients.`, ...notes].filter(Boolean).join(" ");
+  const message = [`${results.length} businesses found.`, add && `${added} new added to ${STUDIO ? "Clients" : "Leads"}.`, ...notes].filter(Boolean).join(" ");
   return { ok: !notes.length, message, results: await withHave(results) };
 }
 
 /** Shows a saved search again. Nothing is searched, so no credit is used. */
 export async function openSearchAction(id: string): Promise<Result & { results: Found[] }> {
   await requireUser();
-  if (!STUDIO) return { ...local, results: [] };
-  const saved = savedSearches().find((s) => s.id === id);
+  const saved = (await savedSearches(db)).find((s) => s.id === id);
   if (!saved) return { ok: false, message: "That search is no longer saved.", results: [] };
   return { ok: true, message: `Saved search: ${saved.what} in ${saved.where}. No search credit used.`, results: await withHave(saved.results) };
 }
@@ -219,9 +225,8 @@ const Picked = z.array(z.object({ name: z.string().trim().min(1).max(300), websi
 /** Adds the chosen search results to the main list. */
 export async function addLeadsAction(input: unknown): Promise<Result> {
   const user = await requireUser();
-  if (!STUDIO) return local;
   const parsed = Picked.safeParse(input);
   if (!parsed.success) return { ok: false, message: "Select between 1 and 150 businesses." };
   const added = await addNew(user.id, parsed.data);
-  return added ? { ok: true, message: `${added} added to Clients.` } : { ok: false, message: "Those are in your list already." };
+  return added ? { ok: true, message: `${added} added to ${STUDIO ? "Clients" : "Leads"}.` } : { ok: false, message: "Those are in your list already." };
 }

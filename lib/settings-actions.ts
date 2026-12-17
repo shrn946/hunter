@@ -3,39 +3,36 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
-import { getKey, KEYS, setKey, type KeyName } from "@/lib/keys";
-import { STUDIO } from "@/lib/mode";
+import { db } from "@/lib/db";
+import { getKey, KEYS, loadKeys, setKey, type KeyName } from "@/lib/keys";
 
 export type Result = { ok: boolean; message: string };
 
 const Name = z.enum(Object.keys(KEYS) as [KeyName]);
-const local = { ok: false, message: "Local Machine Required: keys are kept on your own computer." };
 
 export async function saveKeyAction(name: string, value: string): Promise<Result> {
   await requireUser();
-  if (!STUDIO) return local;
   const key = Name.parse(name);
   const text = z.string().trim().min(8).max(300).regex(/^\S+$/).safeParse(value);
   if (!text.success) return { ok: false, message: "That does not look like a key. Paste it without spaces." };
-  setKey(key, text.data);
-  revalidatePath("/settings");
+  await setKey(db, key, text.data);
+  revalidatePath("/", "layout");
   return { ok: true, message: `${KEYS[key].label} saved.` };
 }
 
 export async function removeKeyAction(name: string): Promise<Result> {
   await requireUser();
-  if (!STUDIO) return local;
   const key = Name.parse(name);
-  setKey(key, "");
-  revalidatePath("/settings");
+  await setKey(db, key, "");
+  revalidatePath("/", "layout");
   return { ok: true, message: `${KEYS[key].label} removed.` };
 }
 
 /** Asks the service whether it accepts the key. None of these calls costs anything. */
 export async function testKeyAction(name: string): Promise<Result> {
   await requireUser();
-  if (!STUDIO) return local;
   const key = Name.parse(name);
+  await loadKeys(db);
   const value = getKey(key);
   if (!value) return { ok: false, message: "No key to test yet." };
   try {

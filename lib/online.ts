@@ -1,4 +1,5 @@
-// With the Claude API switched on, the live site does the work itself: there is no worker process there.
+// The live site has no worker process, so it does the queued work itself: analysis always, and writing
+// emails and building demos while the Claude API is switched on.
 import "server-only";
 
 import { after } from "next/server";
@@ -34,10 +35,10 @@ async function run() {
     await db.proposal.updateMany({ where: { status: "GENERATING", updatedAt: { lt: old } }, data: { status: "QUEUED" } });
     for (;;) {
       const { api, model } = await applyClaudeMode(db);
-      if (!api || !hasApiKey()) return;
+      const claude = api && hasApiKey();
       // Moves each "analyze, then write" request on to its next step.
-      await advanceFlows(db);
-      const did = (await analyzeNext(db, model)) ?? (await writeNext(db)) ?? (await buildNext(db));
+      if (claude) await advanceFlows(db);
+      const did = (await analyzeNext(db, model)) ?? (claude ? (await writeNext(db)) ?? (await buildNext(db)) : null);
       if (did === null) return;
     }
   } catch (e) {

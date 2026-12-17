@@ -8,7 +8,6 @@ import { db } from "@/lib/db";
 import { importRows, newSlug } from "@/lib/import";
 import { liveBase, uploadDemo } from "@/lib/live";
 import { mailFrom, mailReady, sendMail } from "@/lib/mailer";
-import { applyClaudeMode } from "@/lib/claude-mode";
 import { canGenerate, kickOnline } from "@/lib/online";
 import { loadBrand } from "@/lib/brand";
 import { composeHtml, composeText } from "@/lib/email-design";
@@ -218,13 +217,12 @@ export async function analyzeAction(address: string): Promise<Result & { url?: s
   await studioUser();
   const url = toUrl(field(500).parse(address));
   if (!url) return { ok: false, message: "Enter the website address first." };
-  const { model } = await applyClaudeMode(db);
   try {
-    const { found, claudeError } = await analyzeSite(url, model);
+    const found = await analyzeSite(url);
     const got = [found.email && "email", found.phone && "phone", found.location && "location", found.socialLinks.length && `${found.socialLinks.length} social link(s)`].filter(Boolean);
     const missing = [!found.email && "email", !found.phone && "phone", !found.socialLinks.length && "social links"].filter(Boolean);
     const summary = `Found: ${got.join(", ") || "no contact details"}.${missing.length ? ` Not found: ${missing.join(", ")}.` : ""} Check the boxes, then add the client.`;
-    return { ok: !claudeError, message: claudeError ? `Claude could not organise it (${claudeError}). What the page itself shows is filled in.` : summary, url, found };
+    return { ok: true, message: summary, url, found };
   } catch (e) {
     return { ok: false, message: `Could not read that website: ${(e as Error).message.slice(0, 200)}` };
   }

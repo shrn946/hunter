@@ -9,10 +9,10 @@ export const autoKey = (demoId: string) => `auto:${demoId}`;
 export const hostName = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
 /** Fills in the business details from the website. Anything you typed yourself stays. */
-export async function readProject(db: PrismaClient, demoId: string, model: string) {
+export async function readProject(db: PrismaClient, demoId: string) {
   const demo = await db.demo.findUnique({ where: { id: demoId }, include: { client: true } });
   if (!demo?.originalUrl || demo.siteDetails) return;
-  const { found } = await analyzeSite(demo.originalUrl, model);
+  const found = await analyzeSite(demo.originalUrl);
   const client = demo.client;
   const name = client.businessName === hostName(demo.originalUrl) ? found.businessName || client.businessName : client.businessName;
   const socials = client.socialLinks as string[] | null;

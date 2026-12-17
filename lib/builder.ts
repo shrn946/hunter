@@ -44,7 +44,7 @@ export async function buildNext(db: PrismaClient) {
     // Started from the Projects screen: read the website first, and write the proposal afterwards.
     const auto = !!(await db.setting.findUnique({ where: { key: autoKey(job.id) } }));
     if (auto && !job.page) {
-      await readProject(db, job.id, process.env.CLAUDE_MODEL || "claude-opus-5-5");
+      await readProject(db, job.id);
       if (!(await running())) return job.title;
       job = (await db.demo.findUnique({ where: { id: job.id }, include: { client: true, page: true } }))!;
     }

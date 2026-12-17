@@ -13,27 +13,18 @@ function Local({ studio }: { studio: boolean }) {
   return studio ? null : <p className="mb-4 border-l-4 border-dashed border-slate2 bg-mist px-4 py-3 text-sm font-semibold text-ink">{LOCAL}</p>;
 }
 
-const AiBox = ({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled: boolean }) => (
-  <label className="flex items-start gap-2 text-sm">
-    <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-1" />
-    <span><span className="font-semibold text-ink">Add Claude&apos;s written review</span><br />A short summary and a list of improvements. Slower: about a minute more per website. The checks, contact details and social links are always included.</span>
-  </label>
-);
-
 export function SingleForm({ studio }: { studio: boolean }) {
   const { run, pending, notice } = useRun();
   const router = useRouter();
   const [address, setAddress] = useState("");
-  const [ai, setAi] = useState(true);
   return (
-    <form className="grid max-w-2xl gap-4 border-t-4 border-brand bg-white p-6" onSubmit={(e) => { e.preventDefault(); run(() => analyzeSingleAction(address, ai), () => { setAddress(""); router.refresh(); }); }}>
+    <form className="grid max-w-2xl gap-4 border-t-4 border-brand bg-white p-6" onSubmit={(e) => { e.preventDefault(); run(() => analyzeSingleAction(address), () => { setAddress(""); router.refresh(); }); }}>
       <Local studio={studio} />
       {notice}
       <label className="block text-sm font-semibold text-ink">
         Website address
         <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="example.com.au" required maxLength={500} disabled={!studio || pending} className="field mt-1 font-normal" />
       </label>
-      <AiBox checked={ai} onChange={setAi} disabled={!studio || pending} />
       <div><button type="submit" className="btn" disabled={!studio || pending || !address.trim()}>{pending ? "Queuing..." : "Analyze website"}</button></div>
     </form>
   );
@@ -46,7 +37,6 @@ export function BatchUpload({ studio }: { studio: boolean }) {
   const [urls, setUrls] = useState<string[]>([]);
   const [skipped, setSkipped] = useState(0);
   const [problem, setProblem] = useState("");
-  const [ai, setAi] = useState(false);
 
   async function read(input: HTMLInputElement) {
     const chosen = input.files?.[0];
@@ -88,9 +78,8 @@ export function BatchUpload({ studio }: { studio: boolean }) {
           <ul className="mt-2 max-h-40 overflow-y-auto text-sm">{urls.slice(0, 200).map((u) => <li key={u} className="truncate">{u}</li>)}</ul>
         </div>
       )}
-      <AiBox checked={ai} onChange={setAi} disabled={!studio || pending} />
       <div className="flex flex-wrap gap-3">
-        <button className="btn" disabled={!studio || pending || !urls.length} onClick={() => run(() => analyzeBatchAction(urls, ai), () => { setUrls([]); setFile(""); router.refresh(); })}>
+        <button className="btn" disabled={!studio || pending || !urls.length} onClick={() => run(() => analyzeBatchAction(urls), () => { setUrls([]); setFile(""); router.refresh(); })}>
           {pending ? "Queuing..." : `Analyze ${urls.length || ""} website${urls.length === 1 ? "" : "s"}`.replace("  ", " ")}
         </button>
       </div>

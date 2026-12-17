@@ -9,7 +9,6 @@ import { db } from "@/lib/db";
 import { newSlug } from "@/lib/import";
 import { uploadDemo } from "@/lib/live";
 import { mailReady } from "@/lib/mailer";
-import { applyClaudeMode } from "@/lib/claude-mode";
 import { EmailList, joinEmails, splitEmails } from "@/lib/emails";
 import { canGenerate, kickOnline } from "@/lib/online";
 import { publicDemoUrl, setPublished } from "@/lib/outreach";
@@ -85,10 +84,9 @@ export async function startProjectsAction(text: string, withDemo: boolean): Prom
     count = ids.length ? await queue(ids) : 0;
     kickOnline();
   } else {
-    const { model } = await applyClaudeMode(db);
     for (const id of ids) {
       try {
-        await readProject(db, id, model);
+        await readProject(db, id);
         count++;
       } catch (e) {
         skipped.push(`Added, but the website could not be read: ${(e as Error).message.slice(0, 160)}`);

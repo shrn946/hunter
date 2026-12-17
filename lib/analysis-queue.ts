@@ -23,7 +23,7 @@ export async function analyzeNext(db: PrismaClient, model: string): Promise<stri
   const stop = new AbortController();
   const watch = setInterval(() => db.siteAnalysis.findUnique({ where: { id: next.id }, select: { status: true } }).then((a) => a?.status === "RUNNING" || stop.abort()).catch(() => {}), 2000);
   try {
-    const r = await analyzeWebsite(next.websiteUrl, { withAi: next.withAi, model, onStep: step, signal: stop.signal });
+    const r = await analyzeWebsite(next.websiteUrl, { withAi: false, model, onStep: step, signal: stop.signal });
     const saved = await db.siteAnalysis.updateMany({
       where: { id: next.id, status: "RUNNING" },
       data: {

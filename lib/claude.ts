@@ -4,7 +4,6 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runApi } from "./claude-api";
-import { getKey } from "./keys";
 
 function binary() {
   if (process.env.CLAUDE_CLI_PATH) return process.env.CLAUDE_CLI_PATH;
@@ -19,9 +18,6 @@ export function runClaude(prompt: string, system: string, cwd: string, signal?: 
   if (process.env.CLAUDE_API === "1") return runApi(prompt, system, model, signal);
   const env = { ...process.env };
   for (const key of SECRETS) delete env[key];
-  // Only a key you chose to add: it makes the CLI bill the API in place of your signed-in plan.
-  const apiKey = getKey("ANTHROPIC_API_KEY");
-  if (apiKey) env.ANTHROPIC_API_KEY = apiKey;
   const args = ["-p", "--model", model, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system];
 
   return new Promise((resolve, reject) => {

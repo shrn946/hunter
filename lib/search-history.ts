@@ -1,26 +1,27 @@
-// Past searches, kept in raw/searches.json on this computer, so looking at one again costs no search credit.
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import path from "node:path";
+// Past searches, kept in the database, so looking at one again costs no search credit, here or on the live site.
+import type { PrismaClient } from "@prisma/client";
 import type { Candidate } from "./lead-search";
-import { rawDir } from "./source-file";
 
 export type SavedSearch = { id: string; at: string; what: string; where: string; results: Candidate[] };
 
-const file = () => path.join(rawDir(), "searches.json");
+const PREFIX = "search:";
 
 /** Newest first. */
-export function savedSearches(): SavedSearch[] {
-  try {
-    return JSON.parse(readFileSync(file(), "utf8"));
-  } catch {
-    return [];
-  }
+export async function savedSearches(db: PrismaClient): Promise<SavedSearch[]> {
+  const rows = await db.setting.findMany({ where: { key: { startsWith: PREFIX } } });
+  return rows.map((r) => JSON.parse(r.value) as SavedSearch).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** Keeps the last 100. The same search run again replaces the earlier copy. */
-export function saveSearch(what: string, where: string, results: Candidate[]) {
-  const entry = { id: Date.now().toString(36), at: new Date().toISOString(), what, where, results };
-  const list = [entry, ...savedSearches().filter((s) => s.what !== what || s.where !== where)].slice(0, 100);
-  mkdirSync(rawDir(), { recursive: true });
-  writeFileSync(file(), JSON.stringify(list));
+export async function saveSearch(db: PrismaClient, what: string, where: string, results: Candidate[], at = new Date()) {
+  const list = await savedSearches(db);
+  const entry: SavedSearch = { id: at.getTime().toString(36), at: at.toISOString(), what, where, results };
+  // A Settings value holds 64 KB.
+  while (Buffer.byteLength(JSON.stringify(entry)) > 60_000) entry.results = entry.results.slice(0, -1);
+  const kept = list.filter((s) => s.what !== what || s.where !== where);
+  const gone = [...list.filter((s) => !kept.includes(s)), ...kept.slice(99)];
+  if (gone.length) await db.setting.deleteMany({ where: { key: { in: gone.map((s) => PREFIX + s.id) } } });
+  const key = PREFIX + entry.id;
+  const value = JSON.stringify(entry);
+  await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
 }
