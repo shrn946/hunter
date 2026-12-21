@@ -5,7 +5,7 @@ import { useRun } from "@/components/studio/shared";
 import { small } from "@/components/studio/styles";
 import { removeKeyAction, saveKeyAction, testKeyAction } from "@/lib/settings-actions";
 
-type Key = { name: string; label: string; help: string; saved: boolean; hint: string; source: string };
+type Key = { name: string; label: string; help: string; managed: boolean; saved: boolean; hint: string; source: string };
 
 function Row({ k }: { k: Key }) {
   const { run, pending, notice } = useRun();
@@ -18,8 +18,10 @@ function Row({ k }: { k: Key }) {
         <p className={`mb-2 text-sm font-semibold ${k.hint ? "text-ink" : "text-amber-700"}`}>{k.hint ? `Set, ${k.hint} (${k.source}).` : "Not set."}</p>
         {notice}
         <div className="flex flex-wrap items-center gap-2">
-          <input id={k.name} type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder={k.hint ? "Paste a new key to replace it" : "Paste the key"} className="field min-w-64 flex-1" />
-          <button className="btn" disabled={pending || !value.trim()}>Save</button>
+          {k.managed ? <span className="text-sm">Update this key in .env or your hosting settings.</span> : <>
+            <input id={k.name} type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder={k.hint ? "Paste a new key to replace it" : "Paste the key"} className="field min-w-64 flex-1" />
+            <button className="btn" disabled={pending || !value.trim()}>Save</button>
+          </>}
           <button type="button" className={small} disabled={pending || !k.hint} onClick={() => run(() => testKeyAction(k.name))}>Test</button>
           {k.saved && <button type="button" className={small} disabled={pending} onClick={() => confirm(`Remove the saved ${k.label}?`) && run(() => removeKeyAction(k.name))}>Remove</button>}
         </div>

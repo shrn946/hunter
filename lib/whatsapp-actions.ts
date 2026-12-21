@@ -14,6 +14,6 @@ export async function markWhatsAppAction(number: string, answer: string): Promis
   const value = z.enum(["yes", "no", ""]).parse(answer);
   if (value) await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
   else await db.setting.deleteMany({ where: { key } });
-  revalidatePath("/workflow");
+  revalidatePath("/workflow"); revalidatePath("/search");
   return { ok: true, message: value ? `+${number} marked ${value === "yes" ? "on" : "not on"} WhatsApp.` : `+${number} is unchecked again.` };
 }

@@ -1,6 +1,7 @@
 // Downloads a website's pages (no browser window; ANALYSIS_BROWSER="1" uses Playwright for the phone and speed
 // checks), lets TinyFish read it when that finds no email, and reports contact details, social links, technology, design, speed and search problems.
 // Runs only in the worker on your computer. The web app never imports this file, so Playwright stays out of the build.
+import { categorize } from "./site-category";
 import dns from "node:dns/promises";
 import net from "node:net";
 import os from "node:os";
@@ -32,6 +33,7 @@ export type AnalysisResult = {
   usedTinyfish: boolean;
   services: string[];
   hours: string;
+  category: string;
   pagesRead: string[];
 };
 
@@ -581,50 +583,65 @@ export async function analyzeWebsite(address: string, options: Options): Promise
   const warnings: string[] = [];
 
   const useBrowser = process.env.ANALYSIS_BROWSER === "1";
-  const read = useBrowser ? browse : download;
   let browsed: Browsed | null = null;
-  try {
-    browsed = await read(url, options);
-  } catch (first) {
-    let message = (first as Error).message;
-    // Some servers drop modern connections from automated browsers; one retry over plain HTTP/1.1 often gets in.
-    if (useBrowser && /ERR_HTTP2|ERR_SSL_PROTOCOL|ERR_CONNECTION_(RESET|CLOSED)|ERR_EMPTY_RESPONSE/.test(message)) {
-      step?.("Trying the website again in compatibility mode");
-      try {
-        browsed = await browse(url, options, true);
-      } catch (second) {
-        message = (second as Error).message;
-      }
-    }
-    if (!browsed) warnings.push(`${useBrowser ? "Browser" : "Download"}: ${message.split("\n")[0].slice(0, 200)}`);
-  }
-
-  options.signal?.throwIfAborted();
-
-  // TinyFish reads the same pages again. It also covers sites that block automated browsers.
   let tiny: TinyPage[] = [];
   let usedTinyfish = false;
-  // Without a browser, TinyFish is only needed when the download found no email address (blocked, or built by scripts).
-  const emailFound = !!browsed && findEmails({ text: [browsed.page.text, ...browsed.subpages.map((s) => s.text)].join(" "), hrefs: [...browsed.page.links.map((l) => l.href), ...browsed.subpages.flatMap((s) => s.hrefs)], extra: [...browsed.page.cf.map(decodeCloudflareEmail), browsed.page.jsonLd] }).length > 0;
-  if (!useBrowser && emailFound) {
-    /* enough to go on */
-  } else if (getKey("TINYFISH_API_KEY")) {
-    step?.("Reading the site with TinyFish");
+  const hasTinyfish = !!getKey("TINYFISH_API_KEY");
+
+  if (!useBrowser && hasTinyfish) {
+    // TinyFish Fetch reads the pages (it renders them like a browser). Our own download of the home page runs beside it, short and best-effort, only so the website's platform can be told from its code.
+    step?.("Reading the website with TinyFish");
+    const quick = downloadPage(url).then((h) => ({ finalUrl: h.url.href, html: h.html, page: h.page, links: h.page.links, home: h.url })).catch(() => null);
+    quick.catch(() => {});
     try {
-      const home = browsed?.finalUrl ?? url;
-      tiny = await tinyfishRead([home, ...(browsed?.contactPages.slice(0, 2) ?? [])]);
-      if (!browsed && tiny[0]) {
-        const next = pickPages(tiny[0].links.map((href) => ({ href, text: "" })), new URL(tiny[0].url || url)).slice(0, 2);
-        if (next.length) tiny.push(...(await tinyfishRead(next).catch(() => [])));
+      tiny = await tinyfishRead([url]);
+      const first = tiny[0];
+      const homeUrl = new URL(first?.url || url);
+      const next = first ? pickPages(first.links.map((href) => ({ href, text: "" })), homeUrl).slice(0, 2) : [];
+      if (next.length) {
+        step?.("Reading the contact pages with TinyFish");
+        tiny.push(...(await tinyfishRead(next).catch(() => [])));
       }
       usedTinyfish = tiny.some((t) => t.text);
       if (!usedTinyfish) warnings.push("TinyFish returned no page text.");
     } catch (e) {
       warnings.push(`TinyFish: ${(e as Error).message.slice(0, 200)}`);
     }
+    const timer = new Promise<null>((r) => setTimeout(() => r(null), usedTinyfish ? 8_000 : 30_000));
+    const home = await Promise.race([quick, timer]);
+    if (home) {
+      browsed = { finalUrl: home.finalUrl, status: 200, headers: {}, html: home.html, page: home.page, mobile: null, timing: null, contactPages: [], subpages: [], failed: 0, badStatus: 0, mixed: 0, consoleErrors: 0, hasRobotsTxt: false, hasSitemap: false, headerBytes: 0, codeOnly: true };
+    }
+    // TinyFish gave nothing: fall back to downloading the pages ourselves.
+    if (!usedTinyfish && !browsed) {
+      try {
+        browsed = await download(url, options);
+      } catch (e) {
+        warnings.push(`Download: ${(e as Error).message.split("\n")[0].slice(0, 200)}`);
+      }
+    }
   } else {
-    warnings.push("TINYFISH_API_KEY is not set (add it in Settings), so TinyFish was skipped.");
+    const read = useBrowser ? browse : download;
+    try {
+      browsed = await read(url, options);
+    } catch (first) {
+      let message = (first as Error).message;
+      // Some servers drop modern connections from automated browsers; one retry over plain HTTP/1.1 often gets in.
+      if (useBrowser && /ERR_HTTP2|ERR_SSL_PROTOCOL|ERR_CONNECTION_(RESET|CLOSED)|ERR_EMPTY_RESPONSE/.test(message)) {
+        step?.("Trying the website again in compatibility mode");
+        try {
+          browsed = await browse(url, options, true);
+        } catch (second) {
+          message = (second as Error).message;
+        }
+      }
+      if (!browsed) warnings.push(`${useBrowser ? "Browser" : "Download"}: ${message.split("\n")[0].slice(0, 200)}`);
+    }
+    if (!hasTinyfish) warnings.push("TINYFISH_API_KEY is not set (add it in Settings), so TinyFish was skipped.");
   }
+
+  options.signal?.throwIfAborted();
+
   if (!browsed && !usedTinyfish) throw new Error(warnings.filter((w) => !w.startsWith("TINYFISH_API_KEY")).join(" ") || "The website could not be read.");
 
   options.signal?.throwIfAborted();
@@ -690,6 +707,11 @@ export async function analyzeWebsite(address: string, options: Options): Promise
     .sort((a, b) => RANK[a.priority] - RANK[b.priority])
     .slice(0, 40);
 
+  const category = categorize(
+    [browsed?.page.title, browsed?.page.description, ...(browsed?.page.h1 ?? []), summary, tiny[0]?.title, tiny[0]?.description].filter(Boolean).join(" "),
+    [browsed?.page.text, ...(browsed?.subpages ?? []).map((x) => x.text), ...tiny.map((t) => t.text)].filter(Boolean).join(" "),
+  );
+
   return {
     businessName: businessName.slice(0, 190),
     emails: emailList, phones: phoneList, socials: firstOfEach, contactPages: browsed?.contactPages ?? [],
@@ -698,6 +720,6 @@ export async function analyzeWebsite(address: string, options: Options): Promise
     performance: { issues: perf, warnings, ...perfFacts },
     seo: { issues: seo, ...seoFacts },
     opportunities, summary: summary.slice(0, 900), location, usedTinyfish,
-    services, hours, pagesRead: browsed ? ["home page", ...browsed.subpages.map((s) => pathOf(s.url))] : tiny.map((t) => pathOf(t.url || url)),
+    services, hours, category, pagesRead: browsed ? ["home page", ...browsed.subpages.map((s) => pathOf(s.url))] : tiny.map((t) => pathOf(t.url || url)),
   };
 }

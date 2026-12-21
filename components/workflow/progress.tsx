@@ -1,48 +1,46 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckIcon } from "@/components/icons";
+import { liveProgressAction, type Live, type LiveReply } from "@/lib/progress-actions";
 import type { Business } from "./board";
 import { Modal } from "./modal";
 
-const STAGES = ["Waiting to start", "Reading the website", "Writing the proposal"];
-const busy = (state: string) => state === "Queued" || state === "Analyzing" || state === "Writing";
-
 /** Which stage a business is at; 3 means finished. */
-function stageOf(r: Business) {
-  if (r.analysis === "Analyzing") return 1;
-  if (r.inFlow || r.analysis === "Queued") return 0;
-  return busy(r.proposal) ? 2 : 3;
-}
-
-/** The steps the analyzer has reported while this popup has been open, newest last. */
 function useSteps(step: string) {
   const [seen, setSeen] = useState<string[]>(step ? [step] : []);
   if (step && seen.at(-1) !== step) setSeen([...seen, step]);
   return seen;
 }
 
-function One({ row, starting }: { row: Business; starting: boolean }) {
-  const steps = useSteps(row.step);
-  const failed = !starting && (row.analysis === "Failed" || row.proposal === "Failed");
-  const stopped = !starting && (row.analysis === "Stopped" || row.proposal === "Stopped");
-  const at = starting ? 0 : stageOf(row);
+function One({ row, live, info, draft, starting }: { row: Business; live?: Live; info?: LiveReply; draft: boolean; starting: boolean }) {
+  const at = starting || !live ? 0 : live.stage;
+  const steps = useSteps(live?.step ?? "");
+  const failed = !!live?.error;
+  const stopped = !!live?.stopped;
   const finished = at === 3 && !failed && !stopped;
+  const reader = info ? (info.tinyfish ? "TinyFish Fetch API" : "our own download (no TinyFish key)") : "";
+  const stages = [
+    { label: "Waiting to start", api: "" },
+    { label: "Reading the website", api: reader },
+    { label: "Drafting email", api: info ? `Claude API, ${info.model}` : "Claude API" },
+  ].slice(0, draft ? 3 : 2);
   return (
     <li className="border-b border-mist py-3 last:border-0">
       <p className="font-semibold text-ink">{row.name}</p>
       <p className="mb-2 break-all text-xs">{row.url}</p>
       {failed || stopped ? (
-        <p className="border-l-4 border-red-700 pl-3 text-sm font-semibold text-red-700">{stopped ? "Stopped." : row.error || "The website could not be analyzed."}</p>
+        <p className="border-l-4 border-red-700 pl-3 text-sm font-semibold text-red-700">{stopped ? "Stopped." : live?.error}</p>
       ) : (
         <ol className="grid gap-1 text-sm">
-          {STAGES.map((label, i) => (
-            <li key={label} aria-current={i === at ? "step" : undefined} className={`flex items-center gap-2 ${i === at ? "font-semibold text-brand" : i < at ? "text-ink" : "text-slate2"}`}>
+          {stages.map((s, i) => (
+            <li key={s.label} aria-current={i === at ? "step" : undefined} className={`flex flex-wrap items-center gap-2 ${i === at ? "font-semibold text-brand" : i < at ? "text-ink" : "text-slate2"}`}>
               <span className="inline-flex size-4 items-center justify-center">
                 {i < at ? <CheckIcon /> : i === at ? <span className="size-3.5 animate-spin rounded-full border-2 border-brand border-t-transparent motion-reduce:animate-none" /> : <span className="size-1.5 rounded-full bg-slate2" />}
               </span>
-              {label}
+              {s.label}
+              {s.api && <span className="border border-slate2/40 bg-mist px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">{s.api}</span>}
             </li>
           ))}
         </ol>
@@ -52,9 +50,9 @@ function One({ row, starting }: { row: Business; starting: boolean }) {
           {steps.slice(-5).map((s, i, all) => <li key={`${i} ${s}`} className={i === all.length - 1 ? "" : "opacity-60"}>&gt; {s}</li>)}
         </ul>
       )}
-      {finished && (
+      {finished && live && (
         <p className="mt-2 border-l-4 border-emerald-600 pl-3 text-sm font-semibold text-ink">
-          Done: {row.email ? "email found" : "no email found"}, {row.phone ? "phone found" : "no phone found"}, {row.findings.length} problem{row.findings.length === 1 ? "" : "s"} noted. The eye icon shows the results.
+          Done: {live.email ? "email found" : "no email found"}, {live.phone ? "phone found" : "no phone found"}, {live.problems} problem{live.problems === 1 ? "" : "s"} noted. The eye icon shows the results.
         </p>
       )}
     </li>
@@ -62,18 +60,33 @@ function One({ row, starting }: { row: Business; starting: boolean }) {
 }
 
 /** What is happening to the websites just sent for analysis. Closing it does not stop anything. */
-export function Progress({ rows, starting, workerOn, onClose }: { rows: Business[]; starting: boolean; workerOn: boolean; onClose: () => void }) {
+export function Progress({ rows, starting, workerOn, onClose, draft }: { draft: boolean; rows: Business[]; starting: boolean; workerOn: boolean; onClose: () => void }) {
   const router = useRouter();
-  const running = starting || rows.some((r) => stageOf(r) < 3);
+  const since = useRef(Date.now());
+  const [reply, setReply] = useState<LiveReply>();
+  const urls = rows.map((r) => r.url).join("\n");
+  const byUrl = new Map((reply?.items ?? []).map((i) => [i.url, i]));
+  const running = starting || !reply || rows.some((r) => (byUrl.get(r.url)?.stage ?? 0) < 3);
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => router.refresh(), 1500);
-    return () => clearInterval(timer);
-  }, [running, router]);
+    if (starting) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      const next = await liveProgressAction(urls.split("\n"), since.current, draft).catch(() => null);
+      if (stop) return;
+      if (next) {
+        setReply(next);
+        if (next.items.every((i) => i.stage === 3)) return void router.refresh();
+      }
+      timer = setTimeout(tick, 1500);
+    };
+    void tick();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [starting, urls, draft, router]);
   return (
     <Modal light title={running ? "Analyzing" : "Analysis finished"} onClose={onClose}>
       {!workerOn && running && <p className="mb-2 border-l-4 border-amber-700 pl-3 text-sm font-semibold text-amber-700">The worker is not running, so nothing will start. Run npm run dev.</p>}
-      <ul>{rows.map((r) => <One key={r.key} row={r} starting={starting} />)}</ul>
+      <ul>{rows.map((r) => <One key={r.key} row={r} live={byUrl.get(r.url)} info={reply} draft={draft} starting={starting} />)}</ul>
       {running && <p className="mt-3 text-xs">You can close this; the work carries on.</p>}
     </Modal>
   );

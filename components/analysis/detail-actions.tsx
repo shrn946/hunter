@@ -13,8 +13,7 @@ export function DetailActions({ id, studio, done, hasLead }: { id: string; studi
     <div>
       {notice}
       <div className="flex flex-wrap gap-2">
-        {studio ? <button className={btn} disabled={pending} onClick={() => run(() => retryAnalysisAction([id]), () => router.refresh())}>Run again</button>
-          : <button className={btn} disabled title="Websites are analysed on your own computer.">Local Machine Required</button>}
+        <button className={btn} disabled={pending} onClick={() => run(() => retryAnalysisAction([id]), () => router.refresh())}>Run again</button>
         {done && <button className={btn} disabled={pending} onClick={() => run(() => applyAnalysisAction(id), () => router.refresh())}>{hasLead ? "Update the lead" : "Find the lead"}</button>}
         <button className={btn} disabled={pending} onClick={() => confirm("Remove this analysis? This cannot be undone.") && run(() => deleteAnalysisAction([id]), () => router.push("/analysis?tab=results"))}>Remove</button>
       </div>

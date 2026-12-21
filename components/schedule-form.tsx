@@ -10,7 +10,9 @@ import { small } from "@/components/studio/styles";
 import { when } from "@/components/when";
 import { splitEmails } from "@/lib/emails";
 import { FOLLOW_UP_DAYS, SCHEDULE_LABEL, stepName, type FollowUp, type Schedule } from "@/lib/schedule";
-import { cancelScheduleAction, retryScheduleAction, saveScheduleAction } from "@/lib/schedule-actions";
+import { writeFollowUpsAction } from "@/lib/followup-actions";
+import { sendDirectAction } from "@/lib/studio-actions";
+import { cancelScheduleAction, pauseScheduleAction, retryScheduleAction, saveScheduleAction } from "@/lib/schedule-actions";
 import { fillReminder, type Reminder } from "@/lib/reminder";
 import { saveEmailsAction } from "@/lib/studio-actions";
 
@@ -18,6 +20,7 @@ import { saveEmailsAction } from "@/lib/studio-actions";
 function followUp(index: number, business: string, reminder: Reminder): FollowUp {
   const days = FOLLOW_UP_DAYS[index];
   if (!index) return { days, ...fillReminder(reminder, business) };
+  if (index === 1) return { days, subject: `An idea for ${business}'s website`, body: `Hello ${business} team,\n\nI know things get busy. I had another look at your website and have a simple idea that could bring you more enquiries. Would you like me to send it over?` };
   return { days, subject: `One last note about ${business}'s website`, body: `Hello ${business} team,\n\nI wrote a little while ago about your website and do not want to keep filling your inbox. If it is something you would like to look at, just reply and I will take it from there. If not, no problem.` };
 }
 
@@ -72,13 +75,14 @@ export function ScheduleForm({ row, schedule, written, versions, reminder, close
       {row.website && <p className="mb-4 break-all text-sm"><span className="font-semibold text-ink">Their website:</span> <a href={row.website} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">{row.website}</a></p>}
       {schedule && (
         <div className={`mb-4 border-l-4 bg-mist px-4 py-3 text-sm ${status === "FAILED" ? "border-red-700" : "border-brand"}`}>
-          <p className="font-semibold text-ink">{stepName(schedule.step)} {SCHEDULE_LABEL[schedule.status].toLowerCase()}: {when(schedule.at)}</p>
-          {schedule.byHand && schedule.status === "SENT" && <p>Both follow-ups are sent. Write the last email yourself with the envelope button.</p>}
+          <p className="font-semibold text-ink">{stepName(schedule.step)} {SCHEDULE_LABEL[schedule.status].toLowerCase()}: {when(schedule.at)}{schedule.paused && <span className="ml-2 border border-amber-600 bg-amber-50 px-1.5 text-xs text-amber-800">Paused</span>}</p>
+          {schedule.byHand && schedule.status === "SENT" && <p>All three follow-ups are sent. Write anything more yourself with the envelope button.</p>}
           {schedule.error && <p className="text-red-700">{schedule.error}</p>}
           <details className="mt-1"><summary className="cursor-pointer text-xs underline">History</summary>
             <ul className="mt-1 text-xs">{schedule.log.map((l, i) => <li key={i}>{when(l.at)} - {l.text}</li>)}</ul>
           </details>
           <div className="mt-2 flex flex-wrap gap-2">
+            {status === "SCHEDULED" && <button type="button" className={small} disabled={pending} onClick={() => run(() => pauseScheduleAction(row.id, !schedule.paused))}>{schedule.paused ? "Resume sending" : "Pause: the client is in touch"}</button>}
             {status === "FAILED" && <button type="button" className={small} disabled={pending} onClick={() => confirm(`Send it now to ${schedule.to.join(", ")}?`) && run(() => retryScheduleAction(row.id))}>Retry now</button>}
             {(status === "SCHEDULED" || status === "FAILED") && <button type="button" className={small} disabled={pending} onClick={() => confirm("Cancel this email and its follow-ups? Nothing more will be sent.") && run(() => cancelScheduleAction(row.id))}>Cancel email and follow-ups</button>}
           </div>
@@ -108,6 +112,13 @@ export function ScheduleForm({ row, schedule, written, versions, reminder, close
           <fieldset className="border border-slate2/30 p-3">
             <legend className="px-1 text-sm font-semibold text-ink">Follow-ups</legend>
             <label className="flex items-center gap-2 text-sm font-semibold text-ink"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Send follow-ups automatically</label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" className={small} disabled={pending || !subject.trim() || !body.trim()} title="Written from the first email, the website analysis, the business category and the services chosen."
+                onClick={() => run(async () => { const r = await writeFollowUpsAction({ demoId: row.id, subject, body, current: [] }); if (r.followUps) setFollow(follow.map((x, i) => ({ ...x, ...r.followUps![step + i] }))); return r; })}>
+                Write the follow-ups with AI
+              </button>
+              <span className="text-xs">They are never sent until you schedule them or press Send now.</span>
+            </div>
             {auto && follow.map((x, i) => (
               <details key={i} className="mt-2 text-sm">
                 <summary className="cursor-pointer font-semibold text-brand">{stepName(step + i + 1)}: {x.days} days after the {i || step ? "one before" : "first email"}</summary>
@@ -115,6 +126,16 @@ export function ScheduleForm({ row, schedule, written, versions, reminder, close
                   <label className={label}>Days later<input type="number" min={1} max={60} value={x.days || ""} onChange={(e) => change(i, { days: Number(e.target.value) })} className="field mt-1 w-28 font-normal" /></label>
                   <label className={label}>Follow-up subject<input maxLength={190} value={x.subject} onChange={(e) => change(i, { subject: e.target.value })} className="field mt-1 font-normal" /></label>
                   <label className={label}>Follow-up message<textarea rows={6} maxLength={5000} value={x.body} onChange={(e) => change(i, { body: e.target.value })} className="field mt-1 resize-y font-normal" /></label>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={small} disabled={pending || !subject.trim() || !body.trim()}
+                      onClick={() => run(async () => { const r = await writeFollowUpsAction({ demoId: row.id, subject, body, only: step + i, current: Array.from({ length: 3 }, (_, k) => (k >= step ? follow[k - step] : undefined) ?? { subject: "", body: "" }) }); if (r.followUps?.[step + i]) change(i, r.followUps[step + i]); return r; })}>
+                      Write this one again
+                    </button>
+                    <button type="button" className={small} disabled={pending || !to.length || !x.subject.trim() || !x.body.trim()}
+                      onClick={() => confirm(`Send this follow-up now to ${to.join(", ")}?`) && run(() => sendDirectAction({ demoId: row.id, to, subject: x.subject, body: x.body, withDemo: false }))}>
+                      Send this now
+                    </button>
+                  </div>
                 </div>
               </details>
             ))}

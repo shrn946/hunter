@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { useRun } from "@/components/studio/shared";
 import { uploadFileAction } from "@/lib/flow-actions";
 
-export function UploadFile({ files }: { files: string[] }) {
+export function UploadFile({ files, local }: { files: string[]; local: boolean }) {
   const { run, pending, notice } = useRun();
   const form = useRef<HTMLFormElement>(null);
   return (
@@ -18,7 +18,7 @@ export function UploadFile({ files }: { files: string[] }) {
         }}>
         <input type="file" name="file" required accept=".xlsx,.xls,.csv" aria-label="Excel or CSV file" className="text-sm" />
         <button className="btn" disabled={pending}>{pending ? "Uploading..." : "Upload File"}</button>
-        <span className="text-sm">{files.length ? `Saved files: ${files.join(", ")}` : "No files yet."}</span>
+        <span className="text-sm">{!local ? "Its new businesses are added to the list below." : files.length ? `Saved files: ${files.join(", ")}` : "No files yet."}</span>
       </form>
     </>
   );

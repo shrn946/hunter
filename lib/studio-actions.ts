@@ -346,6 +346,6 @@ export async function saveEmailsAction(demoId: string, emails: string[]): Promis
   if (!demo) return { ok: false, message: "That lead no longer exists." };
   await db.client.update({ where: { id: demo.clientId }, data: { email: joinEmails([value]) || null } });
   revalidatePath("/leads");
-  revalidatePath("/workflow");
+  revalidatePath("/workflow"); revalidatePath("/search");
   return { ok: true, message: "Addresses saved." };
 }

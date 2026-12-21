@@ -7,30 +7,23 @@ import { parseRows } from "@/lib/import-parse";
 import { analyzeBatchAction, analyzeSingleAction } from "@/lib/analysis-actions";
 import { toUrl, urlKey } from "@/lib/urls";
 
-const LOCAL = "Local Machine Required: websites are analysed on your own computer. You can still view and export results here.";
-
-function Local({ studio }: { studio: boolean }) {
-  return studio ? null : <p className="mb-4 border-l-4 border-dashed border-slate2 bg-mist px-4 py-3 text-sm font-semibold text-ink">{LOCAL}</p>;
-}
-
-export function SingleForm({ studio }: { studio: boolean }) {
+export function SingleForm(_props: { studio?: boolean }) {
   const { run, pending, notice } = useRun();
   const router = useRouter();
   const [address, setAddress] = useState("");
   return (
     <form className="grid max-w-2xl gap-4 border-t-4 border-brand bg-white p-6" onSubmit={(e) => { e.preventDefault(); run(() => analyzeSingleAction(address), () => { setAddress(""); router.refresh(); }); }}>
-      <Local studio={studio} />
       {notice}
       <label className="block text-sm font-semibold text-ink">
         Website address
-        <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="example.com.au" required maxLength={500} disabled={!studio || pending} className="field mt-1 font-normal" />
+        <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="example.com.au" required maxLength={500} disabled={pending} className="field mt-1 font-normal" />
       </label>
-      <div><button type="submit" className="btn" disabled={!studio || pending || !address.trim()}>{pending ? "Queuing..." : "Analyze website"}</button></div>
+      <div><button type="submit" className="btn" disabled={pending || !address.trim()}>{pending ? "Queuing..." : "Analyze website"}</button></div>
     </form>
   );
 }
 
-export function BatchUpload({ studio }: { studio: boolean }) {
+export function BatchUpload(_props: { studio?: boolean }) {
   const { run, pending, notice } = useRun();
   const router = useRouter();
   const [file, setFile] = useState("");
@@ -64,11 +57,10 @@ export function BatchUpload({ studio }: { studio: boolean }) {
 
   return (
     <div className="grid max-w-3xl gap-4 border-t-4 border-brand bg-white p-6">
-      <Local studio={studio} />
       {notice}
       <label className="block text-sm font-semibold text-ink">
         Excel or CSV file (.xlsx, .xls, .csv)
-        <input type="file" accept=".xlsx,.xls,.csv" disabled={!studio || pending} onChange={(e) => read(e.target)} className="field mt-2 font-normal" />
+        <input type="file" accept=".xlsx,.xls,.csv" disabled={pending} onChange={(e) => read(e.target)} className="field mt-2 font-normal" />
       </label>
       <p className="text-sm">The website column is found by its heading (Website, URL, Domain). Without headings, every web address in the sheet is used. Up to 300 websites at a time.</p>
       {problem && <p role="alert" className="text-sm font-semibold text-red-700">{problem}</p>}
@@ -79,7 +71,7 @@ export function BatchUpload({ studio }: { studio: boolean }) {
         </div>
       )}
       <div className="flex flex-wrap gap-3">
-        <button className="btn" disabled={!studio || pending || !urls.length} onClick={() => run(() => analyzeBatchAction(urls), () => { setUrls([]); setFile(""); router.refresh(); })}>
+        <button className="btn" disabled={pending || !urls.length} onClick={() => run(() => analyzeBatchAction(urls), () => { setUrls([]); setFile(""); router.refresh(); })}>
           {pending ? "Queuing..." : `Analyze ${urls.length || ""} website${urls.length === 1 ? "" : "s"}`.replace("  ", " ")}
         </button>
       </div>

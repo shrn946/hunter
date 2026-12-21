@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { runApi } from "./claude-api";
 
-function binary() {
+export function claudeBinary() {
   if (process.env.CLAUDE_CLI_PATH) return process.env.CLAUDE_CLI_PATH;
   const local = path.join(os.homedir(), ".local", "bin", process.platform === "win32" ? "claude.exe" : "claude");
   return existsSync(local) ? local : "claude";
@@ -13,15 +13,15 @@ function binary() {
 
 const SECRETS = ["ANTHROPIC_API_KEY", "SERPAPI_API_KEY", "TINYFISH_API_KEY", "DATABASE_URL", "LIVE_DATABASE_URL", "AUTH_SECRET", "ADMIN_PASSWORD", "SMTP_PASSWORD", "RESEND_API_KEY", "HOSTINGER_API_TOKEN"];
 
-export function runClaude(prompt: string, system: string, cwd: string, signal?: AbortSignal, model = process.env.CLAUDE_MODEL || "claude-opus-5-5"): Promise<string> {
-  // Set from Settings by whoever runs the job (claude-mode.ts).
-  if (process.env.CLAUDE_API === "1") return runApi(prompt, system, model, signal);
+export function runClaude(prompt: string, system: string, cwd: string, signal?: AbortSignal, model = process.env.CLAUDE_MODEL || "claude-opus-5-5", api = false): Promise<string> {
+  // `api` is true only when an email is being written and the workflow or Settings requests the API.
+  if (api) return runApi(prompt, system, model, signal);
   const env = { ...process.env };
   for (const key of SECRETS) delete env[key];
   const args = ["-p", "--model", model, "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system];
 
   return new Promise((resolve, reject) => {
-    const child = spawn(binary(), args, { cwd, env, windowsHide: true, timeout: 15 * 60_000, signal });
+    const child = spawn(claudeBinary(), args, { cwd, env, windowsHide: true, timeout: 15 * 60_000, signal });
     let out = "";
     let err = "";
     child.stdout.setEncoding("utf8").on("data", (d) => (out += d));

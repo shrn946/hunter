@@ -29,7 +29,7 @@ export async function analyzeNext(db: PrismaClient, model: string): Promise<stri
       data: {
         status: "DONE", step: null, finishedAt: new Date(), error: null, businessName: r.businessName, summary: r.summary, usedTinyfish: r.usedTinyfish,
         emails: json(r.emails), phones: json(r.phones), socialLinks: json(r.socials), contactPages: json(r.contactPages), techStack: json(r.tech),
-        design: json({ ...r.design, location: r.location, services: r.services, hours: r.hours, pagesRead: r.pagesRead }), performance: json(r.performance), seo: json(r.seo), opportunities: json(r.opportunities),
+        design: json({ ...r.design, location: r.location, services: r.services, hours: r.hours, category: r.category, pagesRead: r.pagesRead }), performance: json(r.performance), seo: json(r.seo), opportunities: json(r.opportunities),
       },
     });
     if (saved.count) {

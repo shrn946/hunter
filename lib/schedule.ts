@@ -7,8 +7,8 @@ export type ScheduleStatus = "SCHEDULED" | "SENDING" | "SENT" | "FAILED" | "CANC
 export const SCHEDULE_LABEL: Record<ScheduleStatus, string> = { SCHEDULED: "Scheduled", SENDING: "Sending", SENT: "Sent", FAILED: "Failed", CANCELLED: "Cancelled" };
 
 export type FollowUp = { days: number; subject: string; body: string };
-/** Days after the email before: the first follow-up, then the second. */
-export const FOLLOW_UP_DAYS = [4, 7];
+/** Days after the email before: the first, second and third follow-up. */
+export const FOLLOW_UP_DAYS = [4, 4, 4];
 export const stepName = (step = 0) => (step ? `Follow-up ${step}` : "First email");
 /** A lead at one of these stages has answered, so nothing more is sent by itself. */
 export const ANSWERED = ["RESPONDED", "INTERESTED", "CONVERTED", "REJECTED"];
@@ -26,6 +26,8 @@ export type Schedule = {
   followUps?: FollowUp[]; step?: number;
   /** The follow-ups are all sent: anything more is written and sent by you. */
   byHand?: boolean;
+  /** Held back because the client got in touch: nothing is sent until you resume. */
+  paused?: boolean;
   log: { at: string; text: string }[];
 };
 

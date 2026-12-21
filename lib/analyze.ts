@@ -1,8 +1,9 @@
 // Reads a business website for its name, contacts and social links.
 import { load } from "cheerio";
+import { findPhones } from "./contacts";
 import { fetchPage } from "./safe-fetch";
 
-export type Found = { businessName: string; email: string; phone: string; location: string; socialLinks: string[]; details: string };
+export type Found = { businessName: string; email: string; phone: string; phones: string[]; location: string; socialLinks: string[]; details: string };
 
 const SOCIAL = /^https?:\/\/(www\.|m\.)?(facebook|instagram|linkedin|twitter|x|youtube|tiktok|pinterest)\.com\/.+|^https?:\/\/(wa\.me|api\.whatsapp\.com|youtu\.be)\/.+/i;
 const SHARING = /sharer|\/share\b|\/share\?|\/intent\/|shareArticle|\/pin\/create|\/embed\/|\/watch\?/i;
@@ -41,7 +42,8 @@ async function readPage(address: string) {
     // Contact details usually sit at the bottom, so keep both ends of a long page.
     text: body.length > 7000 ? `${body.slice(0, 5000)} ... ${body.slice(-2000)}` : body,
     emails: unique([...mailto, ...(`${body} ${structured}`.match(EMAIL) ?? [])].map((v) => v.toLowerCase())).filter((v) => !NOT_EMAIL.test(v)),
-    phones: unique(links.filter((l) => l.href.startsWith("tel:")).map((l) => clean(decodeURIComponent(l.href.slice(4))))),
+    // Numbers in tel: links first, then any written in the page text or its structured data.
+    phones: unique([...links.filter((l) => l.href.startsWith("tel:")).map((l) => clean(decodeURIComponent(l.href.slice(4)))), ...findPhones({ text: `${body} ${structured.replace(/"telephone"\s*:\s*"/g, " tel ")}` }).filter((p) => /^(\+\d{1,3}[\s.\-]?)?\(?\d{2,4}\)?[\s.\-]?\d{3,4}[\s.\-]?\d{3,4}$/.test(p.trim()))]),
     socials: unique(links.map((l) => l.href).filter((h) => SOCIAL.test(h) && !SHARING.test(h))),
   };
 }
@@ -66,6 +68,7 @@ export async function analyzeSite(address: string): Promise<Found> {
     businessName: (home.siteName || home.title.split(/\s[|–—-]\s/)[0] || host.replace(/^www\./, "")).slice(0, 190),
     email: emails[0] ?? "",
     phone: phones[0] ?? "",
+    phones: phones.slice(0, 6),
     location: "",
     socialLinks,
     details: home.description,

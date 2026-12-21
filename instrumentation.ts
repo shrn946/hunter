@@ -7,6 +7,9 @@ export async function register() {
     try {
       const [{ db }, { runDue }] = await Promise.all([import("./lib/db"), import("./lib/scheduler")]);
       await runDue(db);
+      // Queued analyses and emails that a restart interrupted.
+      const { runOnline } = await import("./lib/online");
+      await runOnline();
     } catch (e) {
       console.error("scheduled email:", (e as Error).message.slice(0, 300));
     }

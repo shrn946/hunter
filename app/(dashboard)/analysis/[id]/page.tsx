@@ -6,6 +6,7 @@ import { Refresh } from "@/components/studio/shared";
 import { StatusBadge } from "@/components/analysis/table";
 import { PageBanner, Section } from "@/components/page";
 import { foundSummary, view, type Issue } from "@/lib/analysis-data";
+import { STUDIO } from "@/lib/mode";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -78,7 +79,7 @@ export default async function AnalysisDetail({ params }: { params: Promise<{ id:
           {v.status === "QUEUED" && <p className="text-sm font-semibold">Waiting for the worker on your computer.</p>}
           {v.status === "FAILED" && <p role="alert" className="text-sm font-semibold text-red-700">{v.error}</p>}
           {v.summary && <p className="max-w-3xl">{v.summary}</p>}
-          <DetailActions id={v.id} studio done={done} hasLead={!!v.clientId} />
+          <DetailActions id={v.id} studio={STUDIO} done={done} hasLead={!!v.clientId} />
         </div>
 
         {done && (

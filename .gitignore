@@ -14,3 +14,6 @@ next-env.d.ts
 /studio
 /.impeccable
 /PLAN.md
+
+# Archives of this folder can hold .env and keys: never commit one.
+*.zip

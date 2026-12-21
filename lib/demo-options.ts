@@ -13,7 +13,10 @@ export const DESIGN_SKILLS: Record<string, string> = {
   animate: "Animate (motion)",
 };
 
-export type DemoOptions = { type: DemoType; skill: string; model: string; fresh: boolean };
+import type { DesignChoices } from "./demo-design";
+
+/** `design` and `editedPrompt` are optional: demos started before they existed have neither. */
+export type DemoOptions = { type: DemoType; skill: string; model: string; fresh: boolean; design?: DesignChoices; editedPrompt?: string };
 export const optionsKey = (demoId: string) => `demo-options:${demoId}`;
 
 /** What a stopped analysis or proposal records, so the page can say "Stopped" and not "Failed". */

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRun } from "@/components/studio/shared";
 import { saveServicesAction } from "@/lib/service-actions";
-import { SERVICES } from "@/lib/services";
+import { DESCRIPTIONS, SERVICES } from "@/lib/services";
 
 /** Which services get their own email when a website is analyzed. */
 export function ServicePicker({ saved }: { saved: string[] }) {
@@ -20,7 +20,7 @@ export function ServicePicker({ saved }: { saved: string[] }) {
         <legend className="sr-only">Write an email for</legend>
         <span aria-hidden className="font-semibold text-ink">Write an email for:</span>
         {Object.entries(SERVICES).map(([id, name]) => (
-          <label key={id} className="flex items-center gap-1.5">
+          <label key={id} title={DESCRIPTIONS[id]} className="flex items-center gap-1.5">
             <input type="checkbox" checked={chosen.includes(id)} disabled={pending} onChange={(e) => toggle(id, e.target.checked)} />
             {name}
           </label>

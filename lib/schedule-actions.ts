@@ -18,7 +18,7 @@ const Input = z.object({
   body: z.string().trim().min(1, "Enter a message.").max(5000),
   withDemo: z.boolean(),
   at: z.iso.datetime("Choose a date and time."),
-  followUps: z.array(z.object({ days: z.number().int().min(1, "Follow-ups are at least a day apart.").max(60), subject: z.string().trim().min(1, "Enter a subject for each follow-up.").max(190), body: z.string().trim().min(1, "Enter a message for each follow-up.").max(5000) })).max(2),
+  followUps: z.array(z.object({ days: z.number().int().min(1, "Follow-ups are at least a day apart.").max(60), subject: z.string().trim().min(1, "Enter a subject for each follow-up.").max(190), body: z.string().trim().min(1, "Enter a message for each follow-up.").max(5000) })).max(3),
 });
 
 async function load(demoId: string) {
@@ -27,6 +27,7 @@ async function load(demoId: string) {
 }
 const done = (ok: boolean, message: string): Result => {
   revalidatePath("/leads");
+  revalidatePath("/workflow"); revalidatePath("/search");
   return { ok, message };
 };
 const BUSY = "This email is being sent right now. Refresh in a moment.";
@@ -50,7 +51,7 @@ export async function saveScheduleAction(input: unknown): Promise<Result> {
   // A partly sent message that is only being retimed keeps track of who already has it.
   const same = old && old.s.status === "FAILED" && old.s.subject === subject && old.s.body === body;
   const next: Schedule = {
-    demoId, userId: user.id, to, subject, body, withDemo, at, followUps,
+    demoId, userId: user.id, to, subject, body, withDemo, at, followUps, ...(old?.s.paused && { paused: true }),
     // Changing an email that is still waiting keeps its place in the sequence.
     step: old && (old.s.status === "SCHEDULED" || old.s.status === "FAILED") ? (old.s.step ?? 0) : 0,
     created: same ? old.s.created : new Date().toISOString(), sent: same ? old.s.sent : [], status: "SCHEDULED",
@@ -81,4 +82,16 @@ export async function retryScheduleAction(demoId: string): Promise<Result> {
   const after = (await load(demoId))?.s;
   const went = !!after && (after.status === "SENT" || (after.step ?? 0) > (old.s.step ?? 0));
   return done(went, went ? "Sent." : `Not sent: ${after?.error ?? "it is waiting and will be tried again."}`);
+}
+
+/** Holds the waiting email and its follow-ups while the client is in touch, or lets them go on. */
+export async function pauseScheduleAction(demoId: string, paused: boolean): Promise<Result> {
+  await requireUser();
+  const old = await load(Id.parse(demoId));
+  if (old?.s.status !== "SCHEDULED") return done(false, "There is nothing waiting to pause.");
+  // After a long pause the next email does not go the moment it is resumed.
+  const late = !paused && Date.parse(old.s.at) < Date.now();
+  const next: Schedule = { ...old.s, paused, ...(late && { at: new Date(Date.now() + 60 * 60_000).toISOString() }), log: logged(old.s, paused ? "Paused: the client is in touch" : late ? "Resumed: next email in an hour" : "Resumed") };
+  if (!(await swap(db, scheduleKey(demoId), old.raw, next))) return done(false, BUSY);
+  return done(true, paused ? "Paused. Nothing more is sent until you resume." : "Resumed.");
 }

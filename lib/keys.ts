@@ -1,15 +1,13 @@
 // API keys you add on the Settings page, on this computer or the live site. They are kept encrypted in the
-// database both share (locked with AUTH_SECRET), so a key added in one place works in the other. A key from
-// raw/keys.json or the environment is used only when none is saved there.
+// database both share (locked with AUTH_SECRET). Environment keys override Settings on this machine.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import type { PrismaClient } from "@prisma/client";
 
 export const KEYS = {
-  ANTHROPIC_API_KEY: { label: "Claude API key", help: "Used only while “Use the Claude API” is on, to write emails and build demos." },
+  ANTHROPIC_API_KEY: { label: "Claude API key", help: "Used for email drafts from Analyze on Clients. Demo builds use the Claude CLI." },
   TINYFISH_API_KEY: { label: "TinyFish API key", help: "Reads websites that block downloads, and searches the web for leads." },
   SERPAPI_API_KEY: { label: "SerpApi key", help: "Searches Google Maps for leads. Each 20 results use one search from your SerpApi allowance." },
+  CONTACTOUT_API_KEY: { label: "ContactOut API key", help: "Optional on Search: finds work emails and phones of a business's decision makers. Each lookup uses ContactOut credits (see contactout.com/api-dashboard)." },
 } as const;
 export type KeyName = keyof typeof KEYS;
 
@@ -41,45 +39,31 @@ function unlock(value: string) {
   }
 }
 
-const file = () => process.env.KEYS_FILE || path.join(process.cwd(), "raw", "keys.json");
-
-function local(): Partial<Record<KeyName, string>> {
-  try {
-    return JSON.parse(readFileSync(file(), "utf8"));
-  } catch {
-    return {};
-  }
-}
-
 /** Reads the saved keys from the database. Call before getKey. */
 export async function loadKeys(db: PrismaClient) {
   const rows = await db.setting.findMany({ where: { key: { in: names.map(row) } } });
   state.apiKeys = Object.fromEntries(rows.map((r) => [r.key.slice("apikey:".length), unlock(r.value)]));
 }
 
-export const getKey = (name: KeyName) => state.apiKeys?.[name] || local()[name] || process.env[name] || "";
+export const managedByEnv = (name: KeyName) => !!process.env[name]?.trim();
+
+export function getKey(name: KeyName) {
+  return process.env[name]?.trim() || state.apiKeys?.[name] || "";
+}
 
 export async function setKey(db: PrismaClient, name: KeyName, value: string) {
   const key = row(name);
   if (value) await db.setting.upsert({ where: { key }, create: { key, value: lock(value) }, update: { value: lock(value) } });
-  else {
-    await db.setting.deleteMany({ where: { key } });
-    // A removed key must not come back from the file on this computer.
-    const all = local();
-    if (all[name] && existsSync(file())) {
-      delete all[name];
-      writeFileSync(file(), JSON.stringify(all, null, 2), { mode: 0o600 });
-    }
-  }
+  else await db.setting.deleteMany({ where: { key } });
   await loadKeys(db);
 }
 
 /** What the page may show: never the key itself. */
 export function keyStatus() {
-  const file = local();
   return names.map((name) => {
-    const inDb = state.apiKeys?.[name];
+    const managed = managedByEnv(name);
+    const inDb = !managed && state.apiKeys?.[name];
     const value = getKey(name);
-    return { name, ...KEYS[name], saved: !!(inDb || file[name]), hint: value ? `ends in ${value.slice(-4)}` : "", source: inDb ? "saved in Settings" : file[name] ? "saved on this computer" : value ? "from the server or .env" : "" };
+    return { name, ...KEYS[name], managed, saved: !!inDb, hint: value ? `ends in ${value.slice(-4)}` : "", source: inDb ? "saved in Settings" : value ? "from the server or .env" : "" };
   });
 }

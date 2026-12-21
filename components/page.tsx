@@ -1,8 +1,8 @@
 export function PageBanner({ title, intro }: { title: string; intro: string }) {
   return (
     <div className="border-t border-white/10 bg-ink">
-      <div className="mx-auto max-w-7xl px-5 py-12">
-        <h1 className="text-5xl font-extrabold tracking-[0.08em] text-white md:text-6xl">{title}</h1>
+      <div className="mx-auto max-w-7xl px-5 py-8 md:py-12">
+        <h1 className="text-4xl font-extrabold tracking-[0.08em] text-white [overflow-wrap:anywhere] md:text-6xl">{title}</h1>
         <p className="mt-3 max-w-xl text-slate2">{intro}</p>
       </div>
     </div>
@@ -19,5 +19,5 @@ export function EmptyState({ title, text }: { title: string; text: string }) {
 }
 
 export function Section({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto max-w-7xl px-5 py-10">{children}</div>;
+  return <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-10">{children}</div>;
 }

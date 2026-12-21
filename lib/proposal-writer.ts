@@ -4,10 +4,13 @@ import path from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { load } from "cheerio";
 import { z } from "zod";
+import { API_REQUEST } from "./flow";
 import { runClaude } from "./claude";
 import { STUDIO } from "./mode";
 import { readSite } from "./read-site";
-import { SERVICES, SERVICES_KEY, savedServices, type Versions, versionsKey } from "./services";
+import { claudeMode } from "./claude-mode";
+import { hasApiKey } from "./claude-api";
+import { DESCRIPTIONS, SERVICES, SERVICES_KEY, savedServices, type Versions, versionsKey } from "./services";
 
 const SYSTEM = [
   'You write short outreach emails for Nyxens, a web design and technology studio. Reply with JSON only: {"subject": "...", "body": "..."}',
@@ -23,9 +26,9 @@ const SYSTEM = [
 const Reply = z.object({ subject: z.string().trim().min(3).max(200), body: z.string().trim().min(40).max(5000) });
 
 const PER_SERVICE = [
-  'There is a <categories> list, so reply instead with JSON only: {"main": {"subject": "...", "body": "..."}, "emails": {"<category id>": {"subject": "...", "body": "..."}}}, with one email for every id in the list.',
+  'There is a <services> list, so reply instead with JSON only: {"main": {"subject": "...", "body": "..."}, "emails": {"<service id>": {"subject": "...", "body": "..."}}}, with one email for every id in the list.',
   "The main email is the general one, about the website as a whole, naming no particular service.",
-  "Each email offers only that service, with its own subject and its own opening, using what in the material matters for that service. Speak of a redesign or the new design only in the web design and website development emails.",
+  "Each other email offers only that one service, with its own subject and its own opening, using what in the material matters for that service. If the material shows nothing for it, say what the service would improve in general terms and do not invent a problem. Speak of a redesign or the new design only in the web design, website redesign and website development emails.",
 ].join("\n");
 
 /** One email per service, checked like a single one. */
@@ -70,6 +73,10 @@ export async function writeNext(db: PrismaClient) {
     // What the website analysis actually measured, so the problems named are real ones.
     const analysis = await db.siteAnalysis.findFirst({ where: { clientId: job.clientId, status: "DONE" }, orderBy: { finishedAt: "desc" } });
     const findings = ((Array.isArray(analysis?.opportunities) ? analysis.opportunities : []) as { text: string }[]).slice(0, 10).map((i) => `- ${i.text}`).join("\n");
+    const { urlKey } = await import("./urls");
+    const siteKey = urlKey(job.demo.originalUrl ?? job.client.websiteUrl ?? "");
+    const catRows = siteKey ? await db.setting.findMany({ where: { key: { in: [`category:${siteKey}`, `autocat:${siteKey}`] } } }) : [];
+    const category = catRows.find((r) => r.key.startsWith("category:"))?.value || (analysis?.design as { category?: string } | null)?.category || catRows[0]?.value || "";
     let design = "";
     if (job.demo.page) {
       const $ = load(job.demo.page.html);
@@ -82,8 +89,9 @@ export async function writeNext(db: PrismaClient) {
       `Business: ${job.client.businessName}`,
       job.client.location ? `Location: ${job.client.location}` : "",
       job.client.description ? `About: ${job.client.description}` : "",
+      category && category !== "Other / Uncategorized" ? `Business category: ${category}. Use it to pick fitting examples and wording; do not mention the category itself.` : "",
       job.instructions ? `Extra instructions from me:\n${job.instructions}` : "",
-      services.length ? `<categories>\n${services.map((id) => `${id}: ${SERVICES[id]}`).join("\n")}\n</categories>` : "",
+      services.length ? `<services>\n${services.map((id) => `${id} (${SERVICES[id]}): ${DESCRIPTIONS[id] ?? ""}`).join("\n")}\n</services>` : "",
       `<website>\n${site}\n</website>`,
       findings ? `<findings>\n${findings}\n</findings>` : "",
       design ? `<new_design>\n${design}\n</new_design>` : "",
@@ -91,13 +99,17 @@ export async function writeNext(db: PrismaClient) {
     const dir = path.join(STUDIO ? process.cwd() : os.tmpdir(), "demos", job.demo.slug ?? job.demo.id);
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, "proposal-prompt.md"), prompt);
-    const reply = await runClaude(prompt, services.length ? `${SYSTEM}\n${PER_SERVICE}` : SYSTEM, dir);
+    const mode = await claudeMode(db);
+    const api = job.model === API_REQUEST || mode.api;
+    if (api && !hasApiKey()) throw new Error("No Claude API key yet: add it in Settings, under API keys.");
+    const reply = await runClaude(prompt, services.length ? `${SYSTEM}\n${PER_SERVICE}` : SYSTEM, dir, undefined, mode.emailModel, api);
+    // One email for each ticked service, and a general one beside them. The email popup offers each.
     const versions = services.length ? parseEmails(reply, services) : null;
     const { subject, body } = versions ? (parseMain(reply) ?? Object.values(versions)[0]) : parseReply(reply);
     const key = versionsKey(job.id);
     if (versions) await db.setting.upsert({ where: { key }, create: { key, value: JSON.stringify(versions) }, update: { value: JSON.stringify(versions) } });
     else await db.setting.deleteMany({ where: { key } });
-    await db.proposal.update({ where: { id: job.id }, data: { subject, body, status: "DRAFT", model: process.env.CLAUDE_MODEL || "claude-opus-5-5", approvedAt: null } });
+    await db.proposal.update({ where: { id: job.id }, data: { subject, body, status: "DRAFT", model: mode.emailModel, approvedAt: null } });
     await db.activityLog.create({ data: { clientId: job.clientId, action: "proposal written", detail: { name: job.client.businessName } } });
   } catch (e) {
     await db.proposal.updateMany({ where: { id: job.id }, data: { status: "FAILED", error: (e as Error).message.slice(0, 1000) } });

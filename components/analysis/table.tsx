@@ -48,7 +48,7 @@ export function AnalysisTable({ rows, studio, selectable = true }: { rows: Analy
       {selectable && pick.selected.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-3 border-l-4 border-accent bg-white px-4 py-2 text-sm">
           <span className="font-semibold">{pick.selected.length} selected</span>
-          {studio && <button className="font-semibold text-brand underline disabled:opacity-40" disabled={pending} onClick={() => run(() => retryAnalysisAction(pick.selected), pick.clear)}>Run again</button>}
+          {<button className="font-semibold text-brand underline disabled:opacity-40" disabled={pending} onClick={() => run(() => retryAnalysisAction(pick.selected), pick.clear)}>Run again</button>}
           <button className="font-semibold text-red-700 underline disabled:opacity-40" disabled={pending} onClick={() => confirm(`Remove ${pick.selected.length} analyses? This cannot be undone.`) && run(() => deleteAnalysisAction(pick.selected), pick.clear)}>Remove</button>
         </div>
       )}
@@ -73,8 +73,7 @@ export function AnalysisTable({ rows, studio, selectable = true }: { rows: Analy
                   <td className="min-w-32">
                     <StatusBadge status={r.status} />
                     {r.status === "RUNNING" && r.step && <span className="mt-1 block text-xs">{r.step}...</span>}
-                    {r.status === "QUEUED" && !studio && <span className="mt-1 block text-xs">Waiting for your computer</span>}
-                    {r.status === "FAILED" && <span className="mt-1 block max-w-56 text-xs text-red-700">{r.error}</span>}
+                                        {r.status === "FAILED" && <span className="mt-1 block max-w-56 text-xs text-red-700">{r.error}</span>}
                   </td>
                   <td className="break-all">
                     {!done ? none : r.emails.length ? (
@@ -102,7 +101,7 @@ export function AnalysisTable({ rows, studio, selectable = true }: { rows: Analy
                   <td>
                     <div className="flex gap-1.5">
                       <Link href={`/analysis/${r.id}`} title="View analysis" aria-label="View analysis" className="inline-flex size-8 items-center justify-center border border-brand text-brand transition-colors hover:bg-brand hover:text-white"><EyeIcon /><span className="sr-only">View analysis</span></Link>
-                      {studio && (r.status === "DONE" || r.status === "FAILED") && <Btn label="Run again" disabled={pending} onClick={() => run(() => retryAnalysisAction([r.id]))}><RetryIcon /></Btn>}
+                      {(r.status === "DONE" || r.status === "FAILED") && <Btn label="Run again" disabled={pending} onClick={() => run(() => retryAnalysisAction([r.id]))}><RetryIcon /></Btn>}
                       <Btn label="Remove" disabled={pending} onClick={() => confirm(`Remove the analysis of ${r.host}?`) && run(() => deleteAnalysisAction([r.id]))}><TrashIcon /></Btn>
                     </div>
                   </td>

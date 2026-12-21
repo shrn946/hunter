@@ -22,6 +22,12 @@ function sourceFiles() {
   }
 }
 
+/** Every row of every sheet of one spreadsheet. */
+export function parseBook(name: string, data: Buffer) {
+  const book = /\.csv$/i.test(name) ? XLSX.read(data.toString("utf8"), { type: "string", raw: true }) : XLSX.read(data);
+  return book.SheetNames.flatMap((n) => parseRows(XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[n], { header: 1, raw: false, defval: "" })));
+}
+
 export function readSource() {
   const rows = new Map<string, SourceRow>();
   const files: string[] = [];
@@ -29,9 +35,7 @@ export function readSource() {
   let duplicates = 0;
   for (const file of sourceFiles()) {
     try {
-      const data = readFileSync(file);
-      const book = /\.csv$/i.test(file) ? XLSX.read(data.toString("utf8"), { type: "string", raw: true }) : XLSX.read(data);
-      for (const row of book.SheetNames.flatMap((n) => parseRows(XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[n], { header: 1, raw: false, defval: "" })))) {
+      for (const row of parseBook(file, readFileSync(file))) {
         if (!row.businessName.trim()) continue;
         const url = toUrl(row.websiteUrl);
         const key = leadKey(row.businessName, url, row.phone);

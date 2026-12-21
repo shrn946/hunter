@@ -90,3 +90,8 @@ const SOCIAL: Record<string, React.ReactNode> = {
 export const SocialIcon = ({ name }: { name: string }) => (
   <svg {...base}>{SOCIAL[name] ?? <path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17" />}</svg>
 );
+
+/** Envelope with a pen: write the email. */
+export const WriteEmailIcon = () => (
+  <svg {...base}><path d="M20 12.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7" /><path d="M3 7l9 6 3-2" /><path d="M16.5 20.5l.5-2.500 4.500-4.500a1.400 1.400 0 0 1 2 2L19 20l-2.500.5z" /></svg>
+);

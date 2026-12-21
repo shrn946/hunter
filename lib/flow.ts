@@ -5,7 +5,8 @@ import type { PrismaClient } from "@prisma/client";
 import { urlKey } from "./urls";
 
 export const flowKey = (demoId: string) => `flow:${demoId}`;
-export type Flow = { demo: boolean; build?: boolean; fresh?: boolean; userId: string; at: string };
+export const API_REQUEST = "pending:api";
+export type Flow = { email?: "api" | "skip"; demo: boolean; build?: boolean; fresh?: boolean; userId: string; at: string };
 
 const failProposal = async (db: PrismaClient, demoId: string, clientId: string, error: string) => {
   const old = await db.proposal.findFirst({ where: { demoId }, orderBy: { createdAt: "desc" }, select: { id: true } });
@@ -13,7 +14,7 @@ const failProposal = async (db: PrismaClient, demoId: string, clientId: string, 
   else await db.proposal.create({ data: { demoId, clientId, status: "FAILED", error } });
 };
 
-async function advance(db: PrismaClient, demoId: string, flow: Flow) {
+async function advance(db: PrismaClient, demoId: string, flow: Flow, claude: boolean) {
   const done = () => db.setting.deleteMany({ where: { key: flowKey(demoId) } });
   const demo = await db.demo.findUnique({ where: { id: demoId }, include: { client: true, page: { select: { demoId: true } } } });
   const url = demo?.originalUrl || demo?.client.websiteUrl;
@@ -31,8 +32,14 @@ async function advance(db: PrismaClient, demoId: string, flow: Flow) {
     return;
   }
   if (analysis.status === "QUEUED" || analysis.status === "RUNNING") return;
+  if (flow.email === "skip") return void (await done());
   if (analysis.status === "FAILED") {
     await failProposal(db, demoId, demo.clientId, `The website could not be analysed: ${analysis.error ?? ""}`.slice(0, 1000));
+    return void (await done());
+  }
+
+  if (!claude) {
+    if (flow.email === "api") await failProposal(db, demoId, demo.clientId, "Add a Claude API key in Settings to write emails.");
     return void (await done());
   }
 
@@ -48,18 +55,19 @@ async function advance(db: PrismaClient, demoId: string, flow: Flow) {
     }
   }
 
-  // 3. Proposal.
+  // Carry the provider on the queued job until the writer records the actual model.
+  const model = flow.email === "api" ? API_REQUEST : null;
   const last = await db.proposal.findFirst({ where: { demoId }, orderBy: { createdAt: "desc" }, select: { id: true } });
-  if (last) await db.proposal.update({ where: { id: last.id }, data: { status: "QUEUED", error: null, approvedAt: null } });
-  else await db.proposal.create({ data: { demoId, clientId: demo.clientId } });
+  if (last) await db.proposal.update({ where: { id: last.id }, data: { model, status: "QUEUED", error: null, approvedAt: null } });
+  else await db.proposal.create({ data: { model, demoId, clientId: demo.clientId } });
   await done();
 }
 
-export async function advanceFlows(db: PrismaClient) {
+export async function advanceFlows(db: PrismaClient, claude = true) {
   const waiting = await db.setting.findMany({ where: { key: { startsWith: "flow:" } } });
   for (const row of waiting) {
     try {
-      await advance(db, row.key.slice(5), JSON.parse(row.value) as Flow);
+      await advance(db, row.key.slice(5), JSON.parse(row.value) as Flow, claude);
     } catch (e) {
       console.error("workflow:", (e as Error).message.slice(0, 300));
     }

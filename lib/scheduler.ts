@@ -27,7 +27,7 @@ export async function runDue(db: PrismaClient, only?: string) {
       await swap(db, row.key, row.value, { ...s, status: "FAILED", error, log: logged(s, error) });
       continue;
     }
-    if (s.status !== "SCHEDULED" || Date.parse(s.at) > now) continue;
+    if (s.status !== "SCHEDULED" || s.paused || Date.parse(s.at) > now) continue;
     const claimed: Schedule = { ...s, status: "SENDING", claimedAt: new Date().toISOString() };
     if (!(await swap(db, row.key, row.value, claimed))) continue;
     let done: Schedule;

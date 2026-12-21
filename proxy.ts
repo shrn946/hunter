@@ -9,4 +9,4 @@ export async function proxy(request: NextRequest) {
   return NextResponse.redirect(new URL("/login", request.url));
 }
 
-export const config = { matcher: ["/((?!_next/|d/|icon.svg|logo.svg).*)"] };
+export const config = { matcher: ["/((?!_next/|d/|demo-icon|icon.svg|logo.svg).*)"] };

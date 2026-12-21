@@ -7,7 +7,7 @@ import { applyToLead } from "@/lib/analysis-apply";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { flowKey, type Flow } from "@/lib/flow";
-import { canGenerate, kickOnline } from "@/lib/online";
+import { canWriteEmail, kickOnline } from "@/lib/online";
 import { toUrl, urlKey } from "@/lib/urls";
 
 export type Result = { ok: boolean; message: string };
@@ -69,8 +69,8 @@ export async function analyzeLeadAction(clientId: string): Promise<Result> {
   const client = await db.client.findUnique({ where: { id: z.string().min(1).max(40).parse(clientId) }, select: { id: true, websiteUrl: true, demos: { orderBy: { createdAt: "asc" }, select: { id: true, slug: true } } } });
   if (!client?.websiteUrl) return { ok: false, message: "This lead has no website to analyse." };
   const demo = client.demos.find((d) => d.slug) ?? client.demos[0];
-  // Writing the email needs Claude; without it the website is still analysed.
-  if (!demo || !(await canGenerate())) return queue([client.websiteUrl], "SINGLE", client.id);
+  // Writing the email needs Claude (the CLI here, the API key on the live site); without it the website is still analysed.
+  if (!demo || !(await canWriteEmail())) return queue([client.websiteUrl], "SINGLE", client.id);
   const value = JSON.stringify({ demo: false, fresh: true, userId: user.id, at: new Date().toISOString() } satisfies Flow);
   await db.setting.upsert({ where: { key: flowKey(demo.id) }, create: { key: flowKey(demo.id), value }, update: { value } });
   await db.activityLog.create({ data: { userId: user.id, clientId: client.id, action: "proposals requested", detail: { businesses: 1 } } });

@@ -32,7 +32,9 @@ export function options(business: string, withDemo: boolean): Option[] {
       ];
 }
 
-const chip = (on: boolean) => `border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-slate2/50 bg-white text-ink hover:border-brand"}`;
+/** The email written by Claude (CLI or API) when the website was analyzed. */
+const AI_EMAIL = "AI email";
+const chip = (on: boolean, ai = false) => ai && !on ? "border border-violet-500 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-800 hover:border-violet-700" : `border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-slate2/50 bg-white text-ink hover:border-brand"}`;
 
 /**
  * `written` is offered as the first message. `reminder` is the text from Settings, chosen already for a
@@ -49,7 +51,7 @@ export function EmailComposer({ row, close, written, versions, sendOn, popup, re
   const [chosen, setChosen] = useState(() => splitEmails(row.email).filter((e) => !gone.includes(e)));
   const to = chosen.filter((e) => emails.includes(e) && !gone.includes(e));
   const [repeat, setRepeat] = useState(false);
-  const own = written ? [{ name: "Written proposal", ...written }] : [];
+  const own = written ? [{ name: AI_EMAIL, ...written }] : [];
   const nudge = { name: "Reminder", ...fillReminder(reminder, row.business) };
   const emailFor = (id: string) => versions?.[id] ?? standardEmail(id, row.business);
   const [mail, setMail] = useState(() => (row.lastSent ? nudge : (own[0] ?? options(row.business, !!row.link)[0])));
@@ -105,9 +107,9 @@ export function EmailComposer({ row, close, written, versions, sendOn, popup, re
           <ServiceChoice picked={picked} versions={versions} onPick={(id) => use(id ? { name: "Service", ...emailFor(id) } : main, id)} />
           <div>
             <p className={step}>Message options</p>
-            <p className="mb-2 text-xs">The reminder text is edited in Settings.</p>
+            <p className="mb-2 text-xs">{written ? "The purple \u2726 one was written by Claude when the website was analyzed. " : ""}The reminder text is edited in Settings.</p>
             <div className="flex flex-wrap gap-2">
-              {list.map((o) => <button key={o.name} type="button" aria-pressed={mail.body === o.body} className={chip(mail.body === o.body)} onClick={() => use(o)}>{o.name}</button>)}
+              {list.map((o) => <button key={o.name} type="button" aria-pressed={mail.body === o.body} className={chip(mail.body === o.body, o.name === AI_EMAIL)} onClick={() => use(o)}>{o.name === AI_EMAIL ? "\u2726 AI email (written from the analysis)" : o.name}</button>)}
             </div>
           </div>
           <div>

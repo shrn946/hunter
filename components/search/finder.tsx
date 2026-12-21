@@ -1,27 +1,85 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { useRun, useSelection } from "@/components/studio/shared";
+import * as XLSX from "xlsx";
+import { useProspects } from "@/components/search/prospects";
+import { clean } from "@/components/search/cells";
+import { useRun } from "@/components/studio/shared";
 import { CATEGORIES } from "@/lib/categories";
-import { addLeadsAction, findLeadsAction, openSearchAction, type Found } from "@/lib/flow-actions";
+import { findLeadsAction, openSearchAction, type Found } from "@/lib/flow-actions";
 import { citiesAction, statesAction } from "@/lib/place-actions";
-
-const shown = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 
 type Country = { code: string; name: string };
 const OTHER = "other";
 
 export type Past = { id: string; label: string; count: number; at: string };
 
-export function Finder({ countries, startStates, history, local }: { local: boolean; countries: Country[]; startStates: string[]; history: Past[] }) {
+const toRows = (list: Found[]) => list.map((r, i) => [i + 1, r.name, r.website, r.email ?? "", r.phone, r.whatsapp ?? "", (r.socials ?? []).join("\n"), r.platform ?? "", r.category ?? "", r.city ?? "", r.state ?? "", r.country ?? "", r.address, r.source]);
+const EXPORT_HEAD = ["#", "Business", "Website", "Email", "Phone", "WhatsApp", "Social links", "Platform", "Category", "City", "State", "Country", "Address", "Source"];
+
+/** One saved search as a drop-down. Opening it reads the saved copy (no search credit) and lists it here, with its own Excel export. */
+function SavedOne({ h, onShow, busy }: { h: Past; onShow: () => void; busy: boolean }) {
+  const [list, setList] = useState<Found[]>();
+  const [problem, setProblem] = useState("");
+  async function load() {
+    if (list) return;
+    const r = await openSearchAction(h.id).catch(() => null);
+    if (r?.ok) setList(r.results);
+    else setProblem(r?.message ?? "Could not open this search.");
+  }
+  function exportIt() {
+    if (!list) return;
+    const sheet = XLSX.utils.aoa_to_sheet([EXPORT_HEAD, ...toRows(list)]);
+    sheet["!cols"] = EXPORT_HEAD.map((x) => ({ wch: /Website|Social|Address|Email|Business/.test(x) ? 36 : 16 }));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Saved search");
+    XLSX.writeFile(book, `${h.label.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}-${h.at}.xlsx`);
+  }
+  return (
+    <li className="py-2">
+      <details onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && void load()}>
+        <summary className="cursor-pointer font-semibold text-brand">{h.label} <span className="text-xs font-normal text-ink">({h.count} results, {h.at})</span></summary>
+        <div className="mt-2">
+          {problem && <p className="text-sm font-semibold text-red-700">{problem}</p>}
+          {!list && !problem && <p className="text-xs">Opening...</p>}
+          {list && (
+            <>
+              <div className="mb-2 flex flex-wrap gap-2">
+                <button type="button" className="border border-brand px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand hover:text-white" onClick={exportIt}>Export to Excel</button>
+                <button type="button" className="border border-slate2/50 px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand disabled:opacity-50" disabled={busy} onClick={onShow}>Show in results</button>
+              </div>
+              <div className="max-h-80 overflow-auto border border-mist">
+                <table className="w-full min-w-[640px] text-left text-xs [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top [&_th]:px-2 [&_th]:py-1.5 [&_tr]:border-b [&_tr]:border-mist">
+                  <thead><tr className="font-display uppercase tracking-[0.08em] text-ink"><th>#</th><th>Business</th><th>Email</th><th>Phone</th><th>Category</th><th>Address</th></tr></thead>
+                  <tbody>
+                    {list.map((r, i) => (
+                      <tr key={i}>
+                        <td className="text-slate2">{i + 1}</td>
+                        <td>{r.name}{r.website && <a href={r.website} target="_blank" rel="noreferrer" className="block break-all text-brand underline">{clean(r.website)}</a>}</td>
+                        <td className="break-all">{r.email || "-"}</td>
+                        <td className="whitespace-nowrap">{r.phone || "-"}</td>
+                        <td>{r.category || "-"}</td>
+                        <td>{r.address || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      </details>
+    </li>
+  );
+}
+
+export function Finder({ countries, startStates, history, before }: { countries: Country[]; startStates: string[]; history: Past[]; before?: React.ReactNode }) {
   const search = useRun();
-  const add = useRun();
-  const [form, setForm] = useState({ category: "", other: "", country: "AU", state: "", city: "", area: "", amount: 5 as 5 | 20 | 40 | 60, maps: true, web: true, add: true });
+  const prospects = useProspects();
+  const [form, setForm] = useState({ category: "", other: "", country: "AU", state: "", city: "", area: "", amount: 5 as 5 | 20 | 40 | 60, maps: false, web: true, add: false, basic: true, contactout: false });
   const [states, setStates] = useState(startStates);
   const [cities, setCities] = useState<string[]>([]);
-  const [results, setResults] = useState<(Found & { id: string })[]>([]);
-  const pick = useSelection(results.filter((r) => !r.have).map((r) => r.id));
+  const [saved, setSaved] = useState("");
   const set = (part: Partial<typeof form>) => setForm((now) => ({ ...now, ...part }));
   const label = "block text-sm font-semibold text-ink";
 
@@ -41,28 +99,21 @@ export function Finder({ countries, startStates, history, local }: { local: bool
     setForm((now) => (now.state === state ? (setCities(list), now) : now));
   }
 
+  /** Runs a search or opens a saved one. What is found and not in your list yet appears at the top of the table below. */
   function show(action: () => ReturnType<typeof findLeadsAction>) {
     search.run(async () => {
       const found = await action();
-      setResults(found.results.map((r, i) => ({ ...r, id: `${i}` })));
-      pick.clear();
+      prospects?.show(found.results);
       return found;
     });
   }
 
   function find(e: React.FormEvent) {
     e.preventDefault();
-    const { category, other, area, city, state, country, amount, maps, web, add: addThem } = form;
+    const { category, other, area, city, state, country, amount, maps, web, add: addThem, basic, contactout } = form;
     const where = [area.trim(), city, state, countries.find((c) => c.code === country)?.name].filter(Boolean).join(", ");
-    show(() => findLeadsAction({ what: category === OTHER ? other : category, where, amount, maps, web, add: addThem }));
-  }
-
-  function addPicked() {
-    const chosen = results.filter((r) => pick.selected.includes(r.id));
-    add.run(() => addLeadsAction(chosen), () => {
-      setResults((all) => all.map((r) => (pick.selected.includes(r.id) ? { ...r, have: true } : r)));
-      pick.clear();
-    });
+    const name = category === OTHER ? other : Object.values(CATEGORIES).flatMap((g) => Object.entries(g)).find(([, term]) => term === category)?.[0] ?? category;
+    show(() => findLeadsAction({ what: category === OTHER ? other : category, where, amount, maps, web, add: addThem, basic, contactout, state, city, category: name, country: countries.find((c) => c.code === country)?.name }));
   }
 
   return (
@@ -102,53 +153,23 @@ export function Finder({ countries, startStates, history, local }: { local: bool
           <label className="mr-4 inline-flex items-center gap-1.5 py-3"><input type="checkbox" checked={form.maps} onChange={(e) => set({ maps: e.target.checked })} />Google Maps (SerpApi)</label>
           <label className="inline-flex items-center gap-1.5 py-3"><input type="checkbox" checked={form.web} onChange={(e) => set({ web: e.target.checked })} />Web (TinyFish)</label>
         </fieldset>
-        <label className="inline-flex items-center gap-1.5 py-3 text-sm font-semibold text-ink"><input type="checkbox" checked={form.add} onChange={(e) => set({ add: e.target.checked })} />Add new ones to {local ? "Clients" : "Leads"} automatically</label>
+        <label className="inline-flex items-center gap-1.5 py-3 text-sm font-semibold text-ink"><input type="checkbox" checked={form.add} onChange={(e) => set({ add: e.target.checked })} />Add new ones to your list automatically</label>
+        <label className="inline-flex items-center gap-1.5 py-3 text-sm font-semibold text-ink"><input type="checkbox" checked={form.basic} onChange={(e) => set({ basic: e.target.checked })} />Basic analysis (free, no AI)</label>
+        <label className="inline-flex items-center gap-1.5 py-3 text-sm font-semibold text-ink"><input type="checkbox" checked={form.contactout} onChange={(e) => set({ contactout: e.target.checked })} />ContactOut (uses credits, up to 10)</label>
         <button className="btn" disabled={search.pending}>{search.pending ? "Searching..." : "Search"}</button>
       </form>
+      {search.notice}
+      {before}
       {history.length > 0 && (
         <details className="mb-5 border-t-4 border-brand bg-white px-5 py-3">
           <summary className="cursor-pointer text-sm font-semibold text-ink">Saved searches ({history.length})</summary>
-          <ul className="mt-2 max-h-72 divide-y divide-mist overflow-y-auto text-sm">
-            {history.map((h) => (
-              <li key={h.id} className="flex flex-wrap items-center gap-x-4 py-2">
-                <button type="button" className="text-left font-semibold text-brand underline" disabled={search.pending} onClick={() => show(() => openSearchAction(h.id))}>{h.label}</button>
-                <span className="text-xs">{h.count} results, {h.at}</span>
-              </li>
+          <input type="search" aria-label="Find a saved search" placeholder="Find a saved search" value={saved} onChange={(e) => setSaved(e.target.value)} className="field mt-2 w-full max-w-sm py-2" />
+          <ul className="mt-2 max-h-[32rem] divide-y divide-mist overflow-y-auto text-sm">
+            {history.filter((h) => h.label.toLowerCase().includes(saved.trim().toLowerCase())).map((h) => (
+              <SavedOne key={h.id} h={h} onShow={() => show(() => openSearchAction(h.id))} busy={search.pending} />
             ))}
           </ul>
         </details>
-      )}
-      {search.notice}
-      {add.notice}
-      {results.length > 0 && (
-        <>
-          <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-4 border-t-4 border-accent bg-white px-4 py-3">
-            <button className="btn" disabled={add.pending || !pick.selected.length} onClick={addPicked}>{add.pending ? "Adding..." : `Add ${pick.selected.length || ""} to ${local ? "Clients" : "Leads"}`}</button>
-            <Link href={local ? "/workflow" : "/leads"} className="text-sm font-semibold text-brand underline">Open {local ? "Clients" : "Leads"}</Link>
-            <span className="ml-auto text-sm font-semibold text-ink">{results.length} records, {results.filter((r) => r.have).length} already in your list</span>
-          </div>
-          <div className="overflow-x-auto border-t-4 border-brand bg-white">
-            <table className="w-full min-w-[760px] text-left text-sm [&_td]:px-3 [&_td]:py-3 [&_td]:align-top [&_th]:px-3 [&_th]:py-3 [&_tr]:border-b [&_tr]:border-mist">
-              <thead><tr className="font-display uppercase tracking-[0.1em] text-ink"><th className="w-8">{pick.all}</th><th className="w-10">#</th><th>Business</th><th>Phone</th><th>Address</th><th>Found on</th></tr></thead>
-              <tbody>
-                {results.map((r, i) => (
-                  <tr key={r.id} className={r.have ? "text-slate2" : ""}>
-                    <td>{r.have ? null : pick.box(r.id, r.name)}</td>
-                    <td>{i + 1}</td>
-                    <td className="max-w-80">
-                      <span className="font-semibold text-ink">{r.name}</span>
-                      {r.have && <span className="ml-2 text-xs font-semibold text-brand">In your list</span>}
-                      {r.website ? <a href={r.website} target="_blank" rel="noreferrer" className="block truncate text-xs underline">{shown(r.website)}</a> : <span className="block text-xs text-amber-700">no website</span>}
-                    </td>
-                    <td className="whitespace-nowrap">{r.phone || "-"}</td>
-                    <td className="max-w-72">{r.address || "-"}</td>
-                    <td className="whitespace-nowrap">{r.source}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
       )}
     </>
   );

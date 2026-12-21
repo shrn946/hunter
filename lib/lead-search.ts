@@ -2,7 +2,7 @@
 import { getKey } from "./keys";
 import { toUrl, urlKey } from "./urls";
 
-export type Candidate = { name: string; website: string; phone: string; address: string; source: "Google Maps" | "Web" };
+export type Candidate = { name: string; website: string; phone: string; address: string; source: "Google Maps" | "Web"; email?: string; socials?: string[]; platform?: string; category?: string; country?: string; state?: string; city?: string; whatsapp?: string };
 
 /** Directories, social networks and the like are listings about businesses, not their websites. */
 const NOT_A_BUSINESS = /(^|\.)(facebook|instagram|linkedin|youtube|reddit|wikipedia|google|yelp|yellowpages|truelocal|healthengine|hotdoc|psychologytoday|tripadvisor|startlocal|hotfrog|womo|productreview|seek|indeed|whitecoat|tiktok|pinterest|twitter|x)\.(com|org|net)(\.[a-z]{2})?$|\.gov(\.[a-z]{2})?$/i;
