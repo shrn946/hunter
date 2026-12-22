@@ -18,6 +18,8 @@ export type Schedule = {
   to: string[]; subject: string; body: string; withDemo: boolean;
   /** When to send, and when this message was saved. Both UTC (ISO 8601). */
   at: string; created: string;
+  /** The recipient's time zone (IANA name). When set, every send of this sequence goes out at 9:00 AM there, daylight saving included. */
+  localZone?: string;
   status: ScheduleStatus;
   /** Addresses that already have it: never sent to again. */
   sent: string[];

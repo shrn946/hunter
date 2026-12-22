@@ -72,7 +72,7 @@ export function Progress({ rows, starting, workerOn, onClose, draft }: { draft: 
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      const next = await liveProgressAction(urls.split("\n"), since.current, draft).catch(() => null);
+      const next = await liveProgressAction(urls.split("\n"), Date.now() - since.current, draft).catch(() => null);
       if (stop) return;
       if (next) {
         setReply(next);

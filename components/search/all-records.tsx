@@ -7,12 +7,18 @@ import { CheckIcon, SocialIcon } from "@/components/icons";
 import { clean, SOCIAL_NAME } from "@/components/search/cells";
 import { IconButton } from "@/components/workflow/icon-button";
 import { addRecordContactAction, checkRecordWhatsAppAction, removeRecordContactAction, updateClientFromRecordAction, type RecContact, type RecPhone } from "@/lib/contact-actions";
+import type { AnalyzeSetup } from "@/components/search/analyze-popup";
+import { NowClock, SendTimer, type Send } from "@/components/search/send-timer";
+import { RecordTools } from "@/components/search/record-tools";
+import type { Brand } from "@/lib/email-design";
+import type { Reminder } from "@/lib/reminder";
 import { addLeadsAction } from "@/lib/flow-actions";
 import { markWhatsAppAction } from "@/lib/whatsapp-actions";
 
-export type Rec = { name: string; website: string; email: string; phone: string; phones: RecPhone[]; category: string; place: string; platform: string; socials: string[]; search: string; inList: boolean };
+export type Rec = { name: string; website: string; email: string; phone: string; phones: RecPhone[]; category: string; place: string; platform: string; socials: string[]; search: string; inList: boolean; send?: Send };
 
 const HEAD = ["#", "Business", "Website", "Email", "Phone", "Category", "Social links"];
+const SHOWN = HEAD.filter((h) => h !== "Business" && h !== "Category");
 const WA_LOOK = { yes: "border-emerald-600 bg-emerald-50 text-emerald-800", site: "border-emerald-600 bg-emerald-50 text-emerald-800", no: "border-red-600 bg-red-50 text-red-700", "": "border-slate2/50 bg-mist text-muted" };
 const idOf = (r: Rec) => r.website || r.name;
 const Remove = ({ label, onClick, busy }: { label: string; onClick: () => void; busy: boolean }) => (
@@ -44,7 +50,7 @@ function AddBox({ r, kind, onDone }: { r: Rec; kind: "email" | "phone"; onDone: 
   );
 }
 
-export function AllRecords({ records: start }: { records: Rec[] }) {
+export function AllRecords({ records: start, local, live, brand, reminder, setup }: { records: Rec[]; local: boolean; live: string; brand: Brand; reminder: Reminder; setup: AnalyzeSetup }) {
   const [added, setAdded] = useState<string[]>([]);
   const [dirty, setDirty] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
@@ -93,9 +99,25 @@ export function AllRecords({ records: start }: { records: Rec[] }) {
   });
 
   const [find, setFind] = useState("");
+  const [bulk, setBulk] = useState(false);
   const [size, setSize] = useState(25);
   const [page, setPage] = useState(0);
   const list = useMemo(() => { const f = find.trim().toLowerCase(); return f ? records.filter((r) => [r.name, r.website, r.email, r.phone, r.category, r.place].join(" ").toLowerCase().includes(f)) : records; }, [find, records]);
+  const todo = list.filter((r) => !r.inList && !added.includes(idOf(r)));
+  async function addAllToList() {
+    if (!todo.length || !confirm(`Add ${todo.length} business${todo.length > 1 ? "es" : ""} to your client list? They are not analyzed.`)) return;
+    setBulk(true);
+    setNote("");
+    let count = 0;
+    for (let i = 0; i < todo.length; i += 150) {
+      const chunk = todo.slice(i, i + 150);
+      const out = await addLeadsAction(chunk.map((r) => ({ name: r.name, website: r.website, phone: r.phone, address: "", email: r.email, socials: r.socials, platform: r.platform, category: r.category, source: "Web" }))).catch(() => null);
+      if (out?.ok) { count += chunk.length; setAdded((all) => [...all, ...chunk.map(idOf)]); }
+      else setNote(out?.message ?? "Could not add them.");
+    }
+    setBulk(false);
+    if (count) setNote(`${count} added to your client list.`);
+  }
   const pages = Math.max(1, Math.ceil(list.length / size));
   const at = Math.min(page, pages - 1);
   const shown = list.slice(at * size, at * size + size);
@@ -114,13 +136,15 @@ export function AllRecords({ records: start }: { records: Rec[] }) {
     <section className="mb-5 border-t-4 border-brand bg-white px-5 py-4">
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h2 className="font-display text-lg font-bold uppercase text-ink">All records <span className="text-sm font-normal normal-case">({list.length === records.length ? records.length : `${list.length} of ${records.length}`})</span></h2>
+        <NowClock />
         <input type="search" aria-label="Find in all records" placeholder="Find a record" value={find} onChange={(e) => { setFind(e.target.value); setPage(0); }} className="field w-full max-w-xs py-2 sm:ml-auto" />
+        {todo.length > 0 && <button type="button" disabled={bulk} className="border border-brand bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-ink disabled:opacity-50" onClick={addAllToList}>{bulk ? "Adding..." : `Add all ${todo.length} to client list`}</button>}
         <button type="button" className="border border-brand px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand hover:text-white" onClick={exportIt}>Export to Excel</button>
       </div>
       {note && <p role="status" className="mb-3 border-l-4 border-brand bg-mist px-3 py-2 text-xs font-semibold text-ink">{note}</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-left text-xs [&_td]:px-2 [&_td]:py-2 [&_td]:align-top [&_th]:px-2 [&_th]:py-1.5 [&_tr]:border-b [&_tr]:border-mist">
-          <thead><tr className="font-display uppercase tracking-[0.08em] text-ink">{HEAD.map((h) => <th key={h}>{h}</th>)}<th className="w-10"><span className="sr-only">Add to client list</span></th></tr></thead>
+          <thead><tr className="font-display uppercase tracking-[0.08em] text-ink">{SHOWN.map((h) => <th key={h}>{h}</th>)}<th className="w-10"><span className="sr-only">Add to client list</span></th></tr></thead>
           <tbody>
             {shown.map((r, i) => {
               const id = idOf(r);
@@ -128,8 +152,7 @@ export function AllRecords({ records: start }: { records: Rec[] }) {
               return (
                 <tr key={id + i}>
                   <td className="text-slate2">{at * size + i + 1}</td>
-                  <td className="font-semibold text-ink">{r.name}</td>
-                  <td className="break-all">{r.website ? <a href={r.website} target="_blank" rel="noreferrer" className="text-brand underline">{clean(r.website)}</a> : "-"}</td>
+                  <td className="max-w-64"><span className="block font-semibold text-ink [overflow-wrap:anywhere]">{r.name}</span>{r.website ? <a href={r.website} target="_blank" rel="noreferrer" className="block break-all text-brand hover:underline">{clean(r.website)}</a> : <span className="text-slate2">No website</span>}{r.send && <SendTimer send={r.send} />}</td>
                   <td className="max-w-56">
                     {r.email ? r.email.split(/[,;]\s*/).filter(Boolean).map((e) => (
                       <div key={e} className="mb-0.5 flex items-center gap-1"><a href={`mailto:${e}`} className="break-all text-ink hover:text-brand hover:underline">{e}</a><Remove label={`Remove ${e}`} busy={wait} onClick={() => removeEmail(r, e)} /></div>
@@ -158,8 +181,9 @@ export function AllRecords({ records: start }: { records: Rec[] }) {
                       {r.website && r.phones.length > 0 && <button type="button" disabled={wait} onClick={() => checkWa(r)} title="Reads the website for a WhatsApp number and marks the numbers it matches." className="mt-1 text-[11px] font-semibold text-slate2 hover:text-brand hover:underline disabled:opacity-50">{wait ? "Checking..." : "Check WhatsApp"}</button>}
                     </div>
                   </td>
-                  <td>{r.category || "-"}</td>
-                  <td>{r.socials.length ? <span className="flex flex-wrap gap-2">{r.socials.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" title={SOCIAL_NAME(u)} aria-label={SOCIAL_NAME(u)} className="text-brand hover:text-ink"><SocialIcon name={SOCIAL_NAME(u)} /></a>)}</span> : "-"}</td>
+                  <td className="min-w-44">{r.socials.length ? <span className="flex flex-wrap gap-2">{r.socials.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" title={SOCIAL_NAME(u)} aria-label={SOCIAL_NAME(u)} className="text-brand hover:text-ink"><SocialIcon name={SOCIAL_NAME(u)} /></a>)}</span> : <span className="text-slate2">-</span>}
+                    <RecordTools website={r.website} name={r.name} ready={r.inList || added.includes(id)} local={local} live={live} brand={brand} reminder={reminder} setup={setup} onNote={setNote} />
+                  </td>
                   <td>{(r.inList || added.includes(id))
                     ? (dirty.includes(id)
                       ? <IconButton small label="Update client list" disabled={wait} onClick={() => updateList(r)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4" /><path d="M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" /></svg></IconButton>
@@ -168,7 +192,7 @@ export function AllRecords({ records: start }: { records: Rec[] }) {
                 </tr>
               );
             })}
-            {!shown.length && <tr><td colSpan={8}>Nothing matches.</td></tr>}
+            {!shown.length && <tr><td colSpan={7}>Nothing matches.</td></tr>}
           </tbody>
         </table>
       </div>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SentBell } from "@/components/sent-bell";
 
 // The same on your computer and the live site. Leads and Emails still open by their address.
 const NAV = [
@@ -41,6 +42,7 @@ export function SiteHeader() {
                 );
               })}
             </nav>
+            <SentBell />
       </div>
     </header>
   );

@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { EmailComposer } from "@/components/email-composer";
-import { ScheduleForm } from "@/components/schedule-form";
 import { When } from "@/components/when";
 import { Modal } from "@/components/workflow/modal";
-import { AnalyzeIcon, ClockIcon, LockIcon, MailIcon, RetryIcon, SparkIcon, UploadIcon } from "@/components/icons";
+import { AnalyzeIcon, LockIcon, MailIcon, RetryIcon, SparkIcon, UploadIcon } from "@/components/icons";
 import { Refresh, useRun } from "@/components/studio/shared";
 import { analyzeLeadAction } from "@/lib/analysis-actions";
 import { uploadAction } from "@/lib/editor-actions";
@@ -46,8 +45,6 @@ export function DemoList({ rows, studio, write, reminder, brand }: { brand: Bran
   const { run, pending, notice } = useRun();
   const [open, setOpen] = useState(write);
   const writing = rows.find((r) => r.id === open);
-  const [timing, setTiming] = useState<string>();
-  const scheduling = rows.find((r) => r.id === timing);
   const none = <span className="text-slate2">-</span>;
   return (
     <>
@@ -85,7 +82,7 @@ export function DemoList({ rows, studio, write, reminder, brand }: { brand: Bran
                   {r.stage}
                   {r.writingEmail && <span role="status" className="mt-1 block text-xs font-semibold text-brand">Writing email...</span>}
                   {r.schedule && (
-                    <button type="button" onClick={() => setTiming(r.id)} className={`mt-1 block border px-2 py-0.5 text-left text-xs font-semibold ${TONE[r.schedule.status]}`}>
+                    <button type="button" onClick={() => setOpen(r.id)} className={`mt-1 block border px-2 py-0.5 text-left text-xs font-semibold ${TONE[r.schedule.status]}`}>
                       {SCHEDULE_LABEL[r.schedule.status]}{r.schedule.step ? `: ${stepName(r.schedule.step).toLowerCase()}` : ""}<span className="block font-normal"><When iso={r.schedule.at} /></span>
                       {r.schedule.byHand && r.schedule.status === "SENT" && <span className="block font-normal">Last one: by hand</span>}
                     </button>
@@ -108,7 +105,6 @@ export function DemoList({ rows, studio, write, reminder, brand }: { brand: Bran
                     )}
                     {r.website && <IconButton label="Analyze website" disabled={pending} onClick={() => run(() => analyzeLeadAction(r.clientId))}><AnalyzeIcon /></IconButton>}
                     <IconButton label="Write email" active={open === r.id} onClick={() => setOpen(r.id)}><MailIcon /></IconButton>
-                    <IconButton label="Schedule email" onClick={() => setTiming(r.id)}><ClockIcon /></IconButton>
                   </div>
                 </td>
               </tr>
@@ -116,10 +112,9 @@ export function DemoList({ rows, studio, write, reminder, brand }: { brand: Bran
           </tbody>
         </table>
       </div>
-      {scheduling && <ScheduleForm key={scheduling.id} row={scheduling} schedule={scheduling.schedule} written={scheduling.written} versions={scheduling.versions} reminder={reminder} close={() => setTiming(undefined)} />}
       {writing && (
         <Modal key={writing.id} title={`Email ${writing.business}`} onClose={() => setOpen(undefined)}>
-          <EmailComposer popup brand={brand} reminder={reminder} row={writing} written={writing.written} versions={writing.versions} close={() => setOpen(undefined)} />
+          <EmailComposer popup schedule={writing.schedule} brand={brand} reminder={reminder} row={writing} written={writing.written} versions={writing.versions} close={() => setOpen(undefined)} />
         </Modal>
       )}
     </>

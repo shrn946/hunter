@@ -8,7 +8,9 @@ import { ALL_SERVICES, standardEmail, type Versions } from "@/lib/services";
 import { useRun } from "@/components/studio/shared";
 import { small } from "@/components/studio/styles";
 import { composeHtml, type Brand } from "@/lib/email-design";
+import { ScheduleForm } from "@/components/schedule-form";
 import { splitEmails } from "@/lib/emails";
+import type { Schedule } from "@/lib/schedule";
 import { fillReminder, type Reminder } from "@/lib/reminder";
 import { saveEmailsAction, sendDirectAction } from "@/lib/studio-actions";
 
@@ -41,7 +43,7 @@ const chip = (on: boolean, ai = false) => ai && !on ? "border border-violet-500 
  * business that was emailed before. `sendOn` means this computer does not send: the button
  * opens the live site at that address instead. `popup` drops the panel's own heading and frame.
  */
-export function EmailComposer({ row, close, written, versions, sendOn, popup, reminder, brand }: { versions?: Versions; row: Recipient; reminder: Reminder; brand: Brand; close: () => void; written?: { subject: string; body: string }; sendOn?: string; popup?: boolean }) {
+export function EmailComposer({ row, close, written, versions, sendOn, popup, reminder, brand, schedule }: { schedule?: Schedule; versions?: Versions; row: Recipient; reminder: Reminder; brand: Brand; close: () => void; written?: { subject: string; body: string }; sendOn?: string; popup?: boolean }) {
   const { run, pending, notice } = useRun();
   // The send result sits right under the button, so it is seen the moment it happens.
   const sender = useRun();
@@ -56,6 +58,7 @@ export function EmailComposer({ row, close, written, versions, sendOn, popup, re
   const emailFor = (id: string) => versions?.[id] ?? standardEmail(id, row.business);
   const [mail, setMail] = useState(() => (row.lastSent ? nudge : (own[0] ?? options(row.business, !!row.link)[0])));
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState<"send" | "schedule">("send");
   // What the popup opened with, to come back to when no service is picked.
   const [main] = useState(mail);
   const [picked, setPicked] = useState("");
@@ -93,6 +96,13 @@ export function EmailComposer({ row, close, written, versions, sendOn, popup, re
         <h3 className="text-xl font-bold tracking-wide text-ink">Email {row.business}</h3>
         <button type="button" className={small} onClick={close}>Close</button>
       </div>
+      <div role="tablist" aria-label="Send or schedule" className="mb-4 flex gap-1 border-b border-mist">
+        {([["send", "Send email"], ["schedule", schedule ? "Scheduled and follow-ups" : "Schedule and follow-ups"]] as const).map(([id, text]) => (
+          <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)} className={`px-4 py-2 text-sm font-semibold ${view === id ? "border-b-4 border-brand text-brand" : "border-b-4 border-transparent text-ink hover:text-brand"}`}>{text}</button>
+        ))}
+      </div>
+      {view === "schedule" && <ScheduleForm inline row={row} schedule={schedule} written={written} versions={versions} reminder={reminder} close={close} />}
+      <div hidden={view !== "send"}>
       {notice}
       {row.website && <p className="mb-4 break-all text-sm"><span className="font-semibold text-ink">Their website:</span> <a href={row.website} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">{row.website}</a></p>}
       {row.lastSent && <p className="mb-4 border-l-4 border-accent bg-mist px-4 py-3 text-sm font-semibold text-ink">Last emailed on {row.lastSent}. The reminder is chosen.</p>}
@@ -149,6 +159,7 @@ export function EmailComposer({ row, close, written, versions, sendOn, popup, re
             </>
           )}
         </div>
+      </div>
       </div>
     </section>
   );

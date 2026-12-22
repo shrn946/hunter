@@ -32,7 +32,7 @@ export function Results() {
       {pros.notice}
       <div className="overflow-x-auto border-t-4 border-brand bg-white">
         <table className="w-full min-w-[760px] text-left text-sm [&_td]:px-3 [&_td]:py-3 [&_td]:align-top [&_th]:px-3 [&_th]:py-3 [&_tr]:border-b [&_tr]:border-mist">
-          <thead><tr className="font-display uppercase tracking-[0.1em] text-ink"><th className="w-10">#</th><th>Business</th><th>Category</th><th>Contact</th><th>Platform</th><th>Actions</th></tr></thead>
+          <thead><tr className="font-display uppercase tracking-[0.1em] text-ink"><th className="w-10">#</th><th>Business</th><th>Contact</th><th>Platform</th><th>Actions</th></tr></thead>
           <tbody>
         {list.map((p, i) => (
           <tr key={p.id}>
@@ -41,7 +41,6 @@ export function Results() {
               <span className="font-semibold text-ink [overflow-wrap:anywhere]">{p.name}</span>
               {p.website ? <a href={p.website} target="_blank" rel="noreferrer" title={p.website} className="block truncate text-xs underline">{shown(p.website)}</a> : <span className="block text-xs text-amber-700">No website</span>}
             </td>
-            <td className="max-w-40 text-xs">{[p.category, p.city, p.state, p.country].filter(Boolean).join(" · ") || <Dash />}</td>
             <td className="max-w-80 space-y-2">
               <EmailCell r={p} onAdd={pros.addEmail} onRemove={pros.removeEmail} busy={pros.pending} />
               <PhoneCell r={p} onAdd={pros.addPhone} onMark={pros.markWa} onRemove={pros.removePhone} onCheck={pros.checkWa} busy={pros.pending} />

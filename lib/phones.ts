@@ -2,7 +2,7 @@
 import { parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/max";
 
 export type PhoneInfo = {
-  /** Written the international way, "+61 3 9000 0000", or as typed when it cannot be read. */
+  /** Written the international way without spaces, "+61390000000", or as typed when it cannot be read. */
   text: string;
   /** Country code and digits, "61390000000", or "" when the country is not known. */
   number: string;
@@ -29,7 +29,7 @@ export function readPhone(raw: string, hints = ""): PhoneInfo {
     if (intl?.isValid()) parsed = intl;
   }
   if (!parsed || !parsed.isPossible()) return { text, number: "", type: "unknown" };
-  return { text: parsed.formatInternational(), number: parsed.number.replace(/\D/g, ""), type: TYPE[parsed.getType() ?? ""] ?? "unknown" };
+  return { text: parsed.number, number: parsed.number.replace(/\D/g, ""), type: TYPE[parsed.getType() ?? ""] ?? "unknown" };
 }
 
 const SPLIT = /[,;|\n]| or /i;

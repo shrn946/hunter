@@ -50,7 +50,7 @@ function SavedOne({ h, onShow, busy }: { h: Past; onShow: () => void; busy: bool
               </div>
               <div className="max-h-80 overflow-auto border border-mist">
                 <table className="w-full min-w-[640px] text-left text-xs [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top [&_th]:px-2 [&_th]:py-1.5 [&_tr]:border-b [&_tr]:border-mist">
-                  <thead><tr className="font-display uppercase tracking-[0.08em] text-ink"><th>#</th><th>Business</th><th>Email</th><th>Phone</th><th>Category</th><th>Address</th></tr></thead>
+                  <thead><tr className="font-display uppercase tracking-[0.08em] text-ink"><th>#</th><th>Business</th><th>Email</th><th>Phone</th><th>Address</th></tr></thead>
                   <tbody>
                     {list.map((r, i) => (
                       <tr key={i}>
@@ -58,7 +58,6 @@ function SavedOne({ h, onShow, busy }: { h: Past; onShow: () => void; busy: bool
                         <td>{r.name}{r.website && <a href={r.website} target="_blank" rel="noreferrer" className="block break-all text-brand underline">{clean(r.website)}</a>}</td>
                         <td className="break-all">{r.email || "-"}</td>
                         <td className="whitespace-nowrap">{r.phone || "-"}</td>
-                        <td>{r.category || "-"}</td>
                         <td>{r.address || "-"}</td>
                       </tr>
                     ))}
@@ -76,7 +75,7 @@ function SavedOne({ h, onShow, busy }: { h: Past; onShow: () => void; busy: bool
 export function Finder({ countries, startStates, history, before }: { countries: Country[]; startStates: string[]; history: Past[]; before?: React.ReactNode }) {
   const search = useRun();
   const prospects = useProspects();
-  const [form, setForm] = useState({ category: "", other: "", country: "AU", state: "", city: "", area: "", amount: 5 as 5 | 20 | 40 | 60, maps: false, web: true, add: false, basic: true, contactout: false });
+  const [form, setForm] = useState({ category: "", other: "", country: "AU", state: "", city: "", area: "", amount: 5 as 5 | 20 | 40 | 60, maps: false, web: true, add: true, basic: true, contactout: false });
   const [states, setStates] = useState(startStates);
   const [cities, setCities] = useState<string[]>([]);
   const [saved, setSaved] = useState("");

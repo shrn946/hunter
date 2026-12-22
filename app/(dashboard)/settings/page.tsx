@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { PageBanner, Section } from "@/components/page";
 import { Keys } from "@/components/settings/keys";
 import { ClaudeSettings } from "@/components/settings/claude";
+import { AutoSend } from "@/components/settings/auto-send";
+import { autoOn } from "@/lib/auto-schedule";
 import { ReminderForm } from "@/components/settings/reminder";
 import { SignatureForm } from "@/components/settings/signature";
 import { loadBrand } from "@/lib/brand";
@@ -30,6 +32,9 @@ export default async function SettingsPage() {
       <Section>
         <h2 className="mb-3 font-display text-2xl font-bold uppercase text-ink">Claude</h2>
         <div className="mb-10 max-w-3xl"><ClaudeSettings online={!STUDIO} api={claude.api} model={claude.model} emailModel={claude.emailModel} models={await availableModels()} hasKey={hasApiKey()} /></div>
+
+        <h2 className="mb-3 font-display text-2xl font-bold uppercase text-ink">Automatic sending</h2>
+        <div className="mb-10 max-w-3xl"><AutoSend on={await autoOn()} /></div>
 
         <h2 className="mb-3 font-display text-2xl font-bold uppercase text-ink">Scheduled emails</h2>
         <div className="mb-10 max-w-3xl border-t-4 border-brand bg-white p-5 text-sm">

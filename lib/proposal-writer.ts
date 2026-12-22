@@ -1,3 +1,4 @@
+import { autoSchedule } from "@/lib/auto-schedule";
 import { mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -111,6 +112,7 @@ export async function writeNext(db: PrismaClient) {
     else await db.setting.deleteMany({ where: { key } });
     await db.proposal.update({ where: { id: job.id }, data: { subject, body, status: "DRAFT", model: mode.emailModel, approvedAt: null } });
     await db.activityLog.create({ data: { clientId: job.clientId, action: "proposal written", detail: { name: job.client.businessName } } });
+    await autoSchedule(job.id).catch(() => undefined);
   } catch (e) {
     await db.proposal.updateMany({ where: { id: job.id }, data: { status: "FAILED", error: (e as Error).message.slice(0, 1000) } });
   }

@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import { EmailComposer } from "@/components/email-composer";
-import { ScheduleForm } from "@/components/schedule-form";
 import { When } from "@/components/when";
 import { SCHEDULE_LABEL, type Schedule } from "@/lib/schedule";
-import { AnalyzeIcon, CheckIcon, ClockIcon, CopyIcon, EyeIcon, LockIcon, MailIcon, OpenIcon, PencilIcon, PhoneIcon, RetryIcon, SocialIcon, SparkIcon, StopIcon, UploadIcon, WriteEmailIcon } from "@/components/icons";
+import { AnalyzeIcon, CheckIcon, CopyIcon, EyeIcon, LockIcon, MailIcon, OpenIcon, PencilIcon, PhoneIcon, RetryIcon, SocialIcon, SparkIcon, StopIcon, UploadIcon, WriteEmailIcon } from "@/components/icons";
 import { small } from "@/components/studio/styles";
 import { Refresh, useRun, useSelection } from "@/components/studio/shared";
 import type { DemoOptions } from "@/lib/demo-options";
@@ -123,7 +122,6 @@ export function Board({ models, services, emailModel, keySource, initialFind = "
   const [open, setOpen] = useState("");
   const [building, setBuilding] = useState("");
   const [mailing, setMailing] = useState("");
-  const [timing, setTiming] = useState("");
   const [copied, setCopied] = useState("");
   // The businesses whose analysis popup is open.
   const [watching, setWatching] = useState<string[]>([]);
@@ -140,7 +138,6 @@ export function Board({ models, services, emailModel, keySource, initialFind = "
   const busy = rows.some((r) => [r.analysis, r.proposal, r.demo].some((s) => busyWords.includes(s)));
   const current = rows.find((r) => r.key === building);
   const writing = rows.find((r) => r.key === mailing);
-  const scheduling = rows.find((r) => r.key === timing);
   const recipient = (r: Business) => ({ website: r.url, id: r.demoId, business: r.name, email: r.email, built: r.hasPage, link: r.link, lastSent: r.lastSent, unsubscribed: r.unsubscribed });
   const written = (r: Business) => (r.body ? { subject: r.subject, body: r.body } : undefined);
 
@@ -268,7 +265,6 @@ export function Board({ models, services, emailModel, keySource, initialFind = "
                           </>
                         )}
                         <IconButton label={r.demoId ? "Email" : "Email: press Search New Leads first"} disabled={!r.demoId} onClick={() => setMailing(r.key)}><MailIcon /></IconButton>
-                        <IconButton label="Schedule email" disabled={!r.demoId} onClick={() => setTiming(r.key)}><ClockIcon /></IconButton>
                       </div>
                       {(r.inFlow || busyWords.includes(state)) && <button type="button" onClick={() => setWatching([r.key])} className="mt-1 block text-left text-xs font-semibold text-brand underline">{state === "Analyzing" && r.step ? r.step : "See progress"}</button>}
                       {r.error && <span className="mt-1 block text-xs text-red-700">{r.error}</span>}
@@ -429,10 +425,9 @@ export function Board({ models, services, emailModel, keySource, initialFind = "
       )}
       {writing && (
         <Modal title={`Email ${writing.name}`} onClose={() => setMailing("")}>
-          <EmailComposer brand={brand} reminder={reminder} key={writing.key} popup versions={writing.versions} sendOn={local ? emailLink(writing) ?? "" : undefined} close={() => setMailing("")} written={written(writing)} row={recipient(writing)} />
+          <EmailComposer brand={brand} reminder={reminder} key={writing.key} popup schedule={writing.schedule} versions={writing.versions} sendOn={local ? emailLink(writing) ?? "" : undefined} close={() => setMailing("")} written={written(writing)} row={recipient(writing)} />
         </Modal>
       )}
-      {scheduling && <ScheduleForm key={scheduling.key} row={recipient(scheduling)} schedule={scheduling.schedule} written={written(scheduling)} versions={scheduling.versions} reminder={reminder} close={() => setTiming("")} />}
     </>
   );
 }

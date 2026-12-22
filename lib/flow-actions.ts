@@ -15,6 +15,8 @@ import { openClaudeTerminal, openFolder } from "@/lib/terminal";
 import { installedSkills } from "@/lib/design-skills";
 import { flowKey, type Flow } from "@/lib/flow";
 import { leadKey, newSlug } from "@/lib/import";
+import { scheduleKey } from "@/lib/schedule";
+import { versionsKey } from "@/lib/services";
 import { STUDIO } from "@/lib/mode";
 import { appendLeads, parseBook, readSource, saveSource, type SourceRow } from "@/lib/source-file";
 import { allRows, fromKey } from "@/lib/rows";
@@ -594,4 +596,42 @@ export async function checkWhatsAppAction(key: string): Promise<Result> {
   revalidatePath("/workflow"); revalidatePath("/search");
   if (!found.length) return { ok: true, message: "No WhatsApp number was found on the website. WhatsApp has no public check, so open each number with the WhatsApp icon and mark what you see." };
   return { ok: true, message: [matched.length && `${matched.join(", ")} found as WhatsApp on the website.`, added.length && `${added.join(", ")} added: the website lists it for WhatsApp.`].filter(Boolean).join(" ") };
+}
+
+export type RecordTools = {
+  key: string; demoId: string; name: string; email: string; website: string; built: boolean; link: string | null; analysisId: string;
+  analysis: "Completed" | "Running" | "Pending"; findings: string[]; summary: string; subject: string; body: string; versions: Record<string, { subject: string; body: string }>;
+  schedule?: import("@/lib/schedule").Schedule; unsubscribed: string[];
+};
+
+/** What the Analyze, Results and Email icons of a saved-search record need. The business must already be in your client list. */
+export async function recordToolsAction(website: string): Promise<Result & { tools?: RecordTools }> {
+  await requireUser();
+  const url = toUrl(website);
+  const client = url ? await db.client.findFirst({ where: { websiteUrl: url } }) : null;
+  if (!client) return { ok: false, message: "Add this business to the client list first." };
+  const key = leadKey(client.businessName, client.websiteUrl, client.phone);
+  const rows = await chosenRows([key]);
+  if (!rows.length) return { ok: false, message: "This business has no website to read." };
+  const [made] = await ensureDemos(rows);
+  const demo = await db.demo.findUnique({ where: { id: made.id }, include: { page: { select: { updatedAt: true } }, proposals: { orderBy: { createdAt: "desc" }, take: 1 } } });
+  if (!demo) return { ok: false, message: "No lead record yet." };
+  const analysis = await db.siteAnalysis.findFirst({ where: { clientId: client.id }, orderBy: { createdAt: "desc" } });
+  const proposal = demo.proposals[0];
+  const settings = await db.setting.findMany({ where: { key: { in: [`uploaded:${demo.id}`, scheduleKey(demo.id), ...(proposal ? [versionsKey(proposal.id)] : [])] } } });
+  const val = (k: string) => settings.find((x) => x.key === k)?.value;
+  const { shareLink } = await import("@/lib/outreach");
+  const { unsubscribed } = await import("@/lib/unsubscribe");
+  const gone = await unsubscribed();
+  const findings = ((Array.isArray(analysis?.opportunities) ? analysis.opportunities : []) as { text: string }[]).map((i) => i.text).slice(0, 20);
+  return {
+    ok: true, message: "",
+    tools: {
+      key, demoId: demo.id, name: client.businessName, email: client.email ?? "", website: client.websiteUrl ?? "", built: !!demo.page, link: shareLink(demo, val(`uploaded:${demo.id}`)),
+      analysisId: analysis?.id ?? "", analysis: analysis?.status === "DONE" ? "Completed" : analysis && analysis.status !== "FAILED" ? "Running" : "Pending", findings, summary: analysis?.summary ?? "",
+      subject: proposal?.status === "DRAFT" || proposal?.status === "APPROVED" ? proposal.subject ?? "" : proposal?.subject ?? "", body: proposal?.body ?? "",
+      versions: JSON.parse(val(versionsKey(proposal?.id ?? "")) || "{}"), schedule: val(scheduleKey(demo.id)) ? JSON.parse(val(scheduleKey(demo.id))!) : undefined,
+      unsubscribed: gone.map((g) => g.email).filter((e) => splitEmails(client.email ?? "").includes(e)),
+    },
+  };
 }

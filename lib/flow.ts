@@ -34,7 +34,7 @@ async function advance(db: PrismaClient, demoId: string, flow: Flow, claude: boo
   if (analysis.status === "QUEUED" || analysis.status === "RUNNING") return;
   if (flow.email === "skip") return void (await done());
   if (analysis.status === "FAILED") {
-    await failProposal(db, demoId, demo.clientId, `The website could not be analysed: ${analysis.error ?? ""}`.slice(0, 1000));
+    await failProposal(db, demoId, demo.clientId, (/status (403|401|429)/.test(analysis.error ?? "") ? `This website blocks automatic readers (${analysis.error}). Add their email and phone by hand and write the email from the email popup.` : `The website could not be analysed: ${analysis.error ?? ""}`).slice(0, 1000));
     return void (await done());
   }
 

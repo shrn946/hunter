@@ -1,5 +1,6 @@
 // Sends scheduled emails that are due. Safe to run from several places at once: each email is claimed
 // in the database first, and an address that already has it is skipped.
+import { nineAfterDays } from "./zone-time";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { brandFrom } from "./brand-data";
@@ -110,7 +111,8 @@ async function deliver(db: PrismaClient, s: Schedule): Promise<Schedule> {
   const [next, ...rest] = state.followUps ?? [];
   if (!next) return { ...state, sent, status: "SENT", error: undefined, byHand: !!state.step };
   const step = (state.step ?? 0) + 1;
-  const at = new Date(Date.now() + next.days * 24 * 60 * 60_000).toISOString();
-  note(`${stepName(step - 1)} sent. ${stepName(step)} in ${next.days} days.`);
+  // With a local zone the follow-up goes at 9:00 AM there, this many days on by their calendar.
+  const at = (state.localZone ? nineAfterDays(state.localZone, next.days) : new Date(Date.now() + next.days * 24 * 60 * 60_000)).toISOString();
+  note(`${stepName(step - 1)} sent. ${stepName(step)} in ${next.days} days${state.localZone ? " at 9:00 AM their time" : ""}.`);
   return { ...state, status: "SCHEDULED", error: undefined, step, at, created: new Date().toISOString(), sent: [], subject: next.subject, body: next.body, followUps: rest };
 }

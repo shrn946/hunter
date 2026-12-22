@@ -10,13 +10,14 @@ import { urlKey } from "@/lib/urls";
 export type Live = { url: string; stage: 0 | 1 | 2 | 3; step: string; error: string; stopped: boolean; email: boolean; phone: boolean; problems: number; usedTinyfish: boolean };
 export type LiveReply = { items: Live[]; tinyfish: boolean; model: string; api: boolean };
 
-/** A light look at the work started since `since` (ms), so the popup does not reload the whole Clients page every second. */
-export async function liveProgressAction(urls: string[], since: number, draft: boolean): Promise<LiveReply> {
+/** A light look at the work started in the last `elapsed` ms, so the popup does not reload the whole Clients page every second. */
+export async function liveProgressAction(urls: string[], elapsed: number, draft: boolean): Promise<LiveReply> {
   await requireUser();
   await loadKeys(db);
   const mode = await claudeMode(db);
   const list = urls.filter(Boolean).slice(0, 100);
-  const from = new Date(since - 10_000);
+  // The server's own clock, so a browser clock that is off cannot hide the results. The margin covers the time the click itself took.
+  const from = new Date(Date.now() - Math.max(0, elapsed) - 20_000);
   const items = await Promise.all(list.map(async (url): Promise<Live> => {
     const host = urlKey(url).split("/")[0];
     const base = { url, step: "", error: "", stopped: false, email: false, phone: false, problems: 0, usedTinyfish: false };
